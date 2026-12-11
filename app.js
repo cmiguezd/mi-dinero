@@ -846,7 +846,7 @@ function bindPage(){
       const recurring=countryItems(state.recurrings).find(x=>String(x.id)===String(id));
       input.checked=false;
       if(!recurring){toast("No se encontró este pago recurrente");return}
-      openForm("transaction",null,{country:recurring.country||state.country,type:recurring.type||"gasto",amount:recurring.amount,description:recurring.merchant||"",detail:recurring.description||"",date:today(),recurringId:id});
+      openForm("transaction",null,{country:recurring.country||state.country,type:recurring.type||"gasto",amount:recurring.amount,description:recurring.merchant||"",detail:recurring.description||"",category:recurring.category||"",date:today(),recurringId:id});
       return;
     }
     const previousState=structuredClone(state);
@@ -1044,7 +1044,7 @@ function openForm(kind,id=null,defaults=null){
       ${id?moneyField(`Saldo pendiente (${cur})`,"balance",item?.balance??item?.amount??"",country,{full:true}):`<label class="form-check full"><input type="checkbox" name="hasPrior" value="yes"><span aria-hidden="true"><i class="bi bi-check-lg"></i></span><div><strong>Ya tiene abonos anteriores</strong><small>Actívalo si registras una deuda vieja y quieres poner lo que falta hoy.</small></div></label><div class="full hidden" data-loan-prior>${moneyField(`Saldo pendiente hoy (${cur})`,"balance","",country,{required:false,full:true})}</div>
       <label class="form-check full"><input type="checkbox" name="affectBalance" value="yes"><span aria-hidden="true"><i class="bi bi-check-lg"></i></span><div><strong>Crear también el movimiento de dinero</strong><small data-loan-affect-help></small></div></label>`}`;
   }
-  if(kind==="recurring")html=`<div class="field full"><label for="recurringMerchant">Comercio o persona</label><input class="input" id="recurringMerchant" name="merchant" type="text" maxlength="80" value="${escapeAttr(item?.merchant||"")}" placeholder="Ej. arriendo, operador móvil" autocomplete="off" required></div>`+formField("Descripción","description","text",item?.description||"",null,true)+formField("Tipo","type","text",item?.type||"gasto",typeOpts.slice(0,2))+moneyField(`Monto (${cur})`,"amount",item?.amount??"",country)+formField("Frecuencia","frequency","text",item?.frequency||"Mensual",[{value:"Mensual",label:"Mensual"},{value:"Semanal",label:"Semanal"},{value:"Anual",label:"Anual"}])+formField("Día de cobro","day","number",item?.day||1);
+  if(kind==="recurring")html=`<div class="field full"><label for="recurringMerchant">Comercio o persona</label><input class="input" id="recurringMerchant" name="merchant" type="text" maxlength="80" value="${escapeAttr(item?.merchant||"")}" placeholder="Ej. arriendo, operador móvil" autocomplete="off" required></div>`+formField("Descripción","description","text",item?.description||"",null,true)+`<div class="field full"><label for="recurringCategory">Categoría</label><select class="select" id="recurringCategory" name="category" required><option value="" disabled ${item?.category?"":"selected"}>Elige una categoría</option>${categoryNames.map(name=>`<option value="${escapeAttr(name)}" ${name===item?.category?"selected":""}>${escapeHtml(name)}</option>`).join("")}</select></div>`+formField("Tipo","type","text",item?.type||"gasto",typeOpts.slice(0,2))+moneyField(`Monto (${cur})`,"amount",item?.amount??"",country)+formField("Frecuencia","frequency","text",item?.frequency||"Mensual",[{value:"Mensual",label:"Mensual"},{value:"Semanal",label:"Semanal"},{value:"Anual",label:"Anual"}])+formField("Día de cobro","day","number",item?.day||1);
   const form=$("#recordForm");
   form.innerHTML=`<div class="form-grid">${html}</div><div class="form-actions"><button type="button" class="button ghost" data-close>Cancelar</button><button class="button" type="submit">Guardar</button></div>`;
   form.dataset.kind=kind;form.dataset.id=id||"";form.dataset.country=country;form.dataset.recurringId=kind==="transaction"?defaults?.recurringId||"":"";
@@ -1111,6 +1111,7 @@ $("#recordForm").onsubmit=async e=>{
     data.description=String(data.description||"").trim().replace(/\s+/g," ");
     if(!data.merchant){toast("Escribe el comercio o persona del pago");return}
     if(!data.description){toast("Escribe una descripción para el pago recurrente");return}
+    if(!data.category||!availableCategories().includes(data.category)){toast("Elige una categoría para el pago recurrente");return}
   }
   if(kind==="loanPayment"){
     const loan=state.loans.find(x=>x.id===id),value=Number(data.amount);
@@ -1164,6 +1165,8 @@ $("#recordForm").onsubmit=async e=>{
     const recurring=state.recurrings.find(x=>String(x.id)===String(recurringId)&&x.country===formCountry);
     if(!recurring){toast("Este pago recurrente ya no está disponible; no se guardó el movimiento");return}
     record.recurringId=recurringId;
+    recurring.category=record.category;
+    recurring.updatedAt=new Date().toISOString();
     setRecurringChecked(recurringId,true,formCountry);
   }
   if(id)state[collection]=state[collection].map(x=>x.id===id?{...x,...record}:x);
