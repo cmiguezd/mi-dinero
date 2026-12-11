@@ -476,7 +476,7 @@ function transactionFormHtml(item) {
   const country = item?.country || state.country, m = currencyMeta(country);
   const type = item?.type || "gasto";
   const merchants = topMerchants(country);
-  const selectedCat = item?.category || rankedCategories(country, type)[0]?.name || "";
+  const selectedCat = item?.category || (item?.recurringId ? "" : rankedCategories(country, type)[0]?.name || "");
   return `<input type="hidden" name="__country" value="${country}">
   <div class="tx-form">
     <div class="field full"><span class="tx-label">Tipo</span><div class="tx-types" role="radiogroup" aria-label="Tipo de movimiento">${TX_TYPES.map(([v, l, k]) => `<label class="tx-type"><input type="radio" name="type" value="${v}" ${v === type ? "checked" : ""}><span>${dot(k)}${l}</span></label>`).join("")}</div></div>
