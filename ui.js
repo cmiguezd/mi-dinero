@@ -6,14 +6,14 @@
  */
 
 /* ---------- Utilidades de moneda ---------- */
-function currencyMeta(country = state.country) { return meta[country] || meta.CN; }
+function currencyMeta(country = state.country) { return meta[country] || meta[DEFAULT_COUNTRIES[0].id]; }
 function compactMoney(value, country = state.country) {
   const m = currencyMeta(country);
   const n = Number(value) || 0;
-  const fmt = new Intl.NumberFormat(country === "CO" ? "es-CO" : "en-US", { notation: "compact", maximumFractionDigits: 1 });
+  const fmt = new Intl.NumberFormat(m.locale, { notation: "compact", maximumFractionDigits: 1 });
   return `${n < 0 ? "−" : ""}${m.symbol}${fmt.format(Math.abs(n))}`;
 }
-function moneyStep(country) { return country === "CO" ? "1" : "0.01"; }
+function moneyStep(country) { const decimals=currencyDecimals(country); return decimals?`0.${"0".repeat(decimals-1)}1`:"1"; }
 function moneyField(label, name, value, country, { help = "", required = true, full = false, extra = "", allowNegative = false } = {}) {
   if (!allowNegative) extra += ' min="0"';
   const m = currencyMeta(country);
@@ -100,7 +100,7 @@ function inferMerchantDetail(description, knownMerchants) {
 function migrateMerchantDetail(target) {
   if (!target || target.merchantMigration?.version >= MERCHANT_MIGRATION_VERSION) return 0;
   const changes = [];
-  for (const country of ["CN", "CO"]) {
+  for (const country of (target.countries||DEFAULT_COUNTRIES).map(profile=>profile.id)) {
     const standalone = new Map();
     target.transactions.forEach(x => {
       if (x.country !== country || merchantMigrationSkip(x)) return;
@@ -228,14 +228,14 @@ function previousPeriodMonths() {
   return { months: Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`), label: y };
 }
 function dashKpis(flow, prevFlow, prevLabel, balance) {
-  const other = state.country === "CN" ? "CO" : "CN";
   const closing = balance?.closing;
   const closingCard = closing === null || closing === undefined
     ? `<article class="dz-card dz-hero"><p class="dz-eyebrow">Saldo al cierre</p><strong class="dz-hero-value">No disponible</strong><p class="dz-sub">Falta un saldo trasladado para calcularlo.</p></article>`
     : `<article class="dz-card dz-hero"><p class="dz-eyebrow">Saldo al cierre · ${balance.verified ? "conciliado" : "estimado"}</p><strong class="dz-hero-value num">${money(closing)}</strong><p class="dz-sub">${balance.opening !== null ? `<b class="dz-pos num">${signedMoney(closing - balance.opening)}</b> desde el saldo trasladado (${money(balance.opening)})` : "Sin saldo trasladado al inicio"}</p></article>`;
-  const transferCard = state.country === "CN" || flow.sent
-    ? `<article class="dz-card"><p class="dz-eyebrow">${dot("snd")}Enviado a ${meta[other].name}</p><strong class="dz-value num">${money(flow.sent)}</strong><p class="dz-sub">${flow.sentCount} ${flow.sentCount === 1 ? "envío" : "envíos"} · incluye comisiones</p></article>`
-    : `<article class="dz-card"><p class="dz-eyebrow">${dot("snd")}Recibido de ${meta[other].name}</p><strong class="dz-value num">${money(flow.received)}</strong><p class="dz-sub">${flow.receivedCount} ${flow.receivedCount === 1 ? "transferencia" : "transferencias"}</p></article>`;
+  const transferLabel=flow.sent&&flow.received?"Transferencias":flow.sent?"Enviado a otros países":flow.received?"Recibido de otros países":"Transferencias";
+  const transferValue=flow.sent&&flow.received?flow.sent+flow.received:flow.sent||flow.received;
+  const transferDetail=flow.sent&&flow.received?`${flow.sentCount} envíos · ${flow.receivedCount} recibidas`:flow.sent?`${flow.sentCount} ${flow.sentCount===1?"envío":"envíos"} · incluye comisiones`:flow.received?`${flow.receivedCount} ${flow.receivedCount===1?"transferencia":"transferencias"}`:"Sin movimientos en el periodo";
+  const transferCard=`<article class="dz-card"><p class="dz-eyebrow">${dot("snd")}${transferLabel}</p><strong class="dz-value num">${money(transferValue)}</strong><p class="dz-sub">${transferDetail}</p></article>`;
   return `<section class="dz-kpis" aria-label="Indicadores del periodo">${closingCard}
     <article class="dz-card"><p class="dz-eyebrow">${dot("inc")}Ingresos</p><strong class="dz-value num">${money(flow.income)}</strong><p class="dz-sub">${pctChange(flow.income, prevFlow.income) ? `${pctChange(flow.income, prevFlow.income)} vs ${prevLabel} · ` : ""}sin préstamos</p></article>
     <article class="dz-card"><p class="dz-eyebrow">${dot("exp")}Gastaste</p><strong class="dz-value num">${money(flow.expense)}</strong><p class="dz-sub">${pctChange(flow.expense, prevFlow.expense) ? `${pctChange(flow.expense, prevFlow.expense)} vs ${prevLabel}` : "consumo del periodo"}</p></article>
@@ -252,12 +252,11 @@ function periodOpening() {
   return first ? openingBalanceForMonth(dashboardYear, first) : null;
 }
 function flowCard(flow, balance) {
-  const other = state.country === "CN" ? "CO" : "CN";
   const opening = periodOpening();
   const closing = balance?.closing ?? null;
-  const tol = state.country === "CO" ? 1 : 0.01;
-  const ins = [["inc", "Ingresos", flow.income, "sin préstamos"], ["snd", `Recibido de ${meta[other].name}`, flow.received, "transferencias"], ["loan", "Préstamos recibidos", flow.loanIn, "no es ingreso"], ["adj", "Ajustes", flow.adjustIn, "correcciones"]].filter(x => x[2] > 0);
-  const outs = [["exp", "Gastos", flow.expense, "consumo"], ["snd", `Envíos a ${meta[other].name}`, flow.sent, "no es gasto"], ["loan", "Préstamos", flow.loanOut, "abonos a capital"], ["adj", "Ajustes", flow.adjustOut, "correcciones"]].filter(x => x[2] > 0);
+  const tol = .5 / 10 ** currencyDecimals(state.country);
+  const ins = [["inc", "Ingresos", flow.income, "sin préstamos"], ["snd", "Transferencias recibidas", flow.received, "transferencias"], ["loan", "Préstamos recibidos", flow.loanIn, "no es ingreso"], ["adj", "Ajustes", flow.adjustIn, "correcciones"]].filter(x => x[2] > 0);
+  const outs = [["exp", "Gastos", flow.expense, "consumo"], ["snd", "Transferencias enviadas", flow.sent, "no es gasto"], ["loan", "Préstamos", flow.loanOut, "abonos a capital"], ["adj", "Ajustes", flow.adjustOut, "correcciones"]].filter(x => x[2] > 0);
   if (!ins.length && !outs.length && opening === null) return `<article class="dz-panel"><div class="dz-head"><div><h3>Flujo del periodo</h3><p>Lo que entró frente a lo que salió</p></div></div>${empty("Sin movimientos", "No hay entradas ni salidas en este periodo.")}</article>`;
   const hasBalance = opening !== null && closing !== null;
   const top = hasBalance ? [["open", dashboardMonth === "all" ? "Saldo al iniciar el año" : "Saldo del mes anterior", opening, "ya lo tenías"], ...ins] : ins;
@@ -361,7 +360,7 @@ function categoryCard(groups, total, prevGroups) {
   </article>`;
 }
 function monthlyCard() {
-  const country = state.country, other = country === "CN" ? "CO" : "CN";
+  const country = state.country;
   const rows = Array.from({ length: 12 }, (_, i) => {
     const ym = `${dashboardYear}-${String(i + 1).padStart(2, "0")}`;
     const f = monthFlow([ym], country);
@@ -371,8 +370,8 @@ function monthlyCard() {
   const ticks = [max, max * 2 / 3, max / 3, 0];
   const stack = (parts) => parts.filter(p => p[1] > 0).map(([k, v]) => `<i class="is-${k}" style="height:${(v / max * 100).toFixed(2)}%"></i>`).join("");
   const detail = (f) => {
-    const ins = [["Ingresos", f.income], [`Recibido de ${meta[other].name}`, f.received], ["Préstamos recibidos", f.loanIn], ["Ajustes", f.adjustIn]].filter(x => x[1] > 0).map(([l, v]) => `${l} ${money(v)}`).join(", ");
-    const outs = [["Gastos", f.expense], [`Envíos a ${meta[other].name}`, f.sent], ["Abonos a préstamos", f.loanOut], ["Ajustes", f.adjustOut]].filter(x => x[1] > 0).map(([l, v]) => `${l} ${money(v)}`).join(", ");
+    const ins = [["Ingresos", f.income], ["Transferencias recibidas", f.received], ["Préstamos recibidos", f.loanIn], ["Ajustes", f.adjustIn]].filter(x => x[1] > 0).map(([l, v]) => `${l} ${money(v)}`).join(", ");
+    const outs = [["Gastos", f.expense], ["Transferencias enviadas", f.sent], ["Abonos a préstamos", f.loanOut], ["Ajustes", f.adjustOut]].filter(x => x[1] > 0).map(([l, v]) => `${l} ${money(v)}`).join(", ");
     return `Entró ${money(f.totalIn)}${ins ? ` (${ins})` : ""} · Salió ${money(f.totalOut)}${outs ? ` (${outs})` : ""} · Tu saldo cambió ${signedMoney(f.net)}`;
   };
   return `<article class="dz-panel">
@@ -539,13 +538,13 @@ function transferRateStats(from, to, excludeId = "") {
 function formatRate(rate, from, to) {
   if (!rate) return "—";
   const digits = rate >= 100 ? 1 : 4;
-  return `${rate.toLocaleString(to === "CO" ? "es-CO" : "en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${meta[to].symbol} por ${meta[from].symbol}`;
+  return `${rate.toLocaleString(meta[to].locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${meta[to].symbol} por ${meta[from].symbol}`;
 }
 function bindTransferForm(form, editingId = "") {
   const from = form.querySelector('[name="from"]'), to = form.querySelector('[name="to"]');
   const out = form.querySelector("[data-transfer-rate]");
   const update = () => {
-    if (from.value === to.value) to.value = from.value === "CN" ? "CO" : "CN";
+    if (from.value === to.value) to.value = (state.countries||[]).find(country=>country.id!==from.value)?.id||from.value;
     setMoneyCountry(form.querySelector('[data-money-field="sent"]'), from.value);
     setMoneyCountry(form.querySelector('[data-money-field="fee"]'), from.value);
     setMoneyCountry(form.querySelector('[data-money-field="received"]'), to.value);
