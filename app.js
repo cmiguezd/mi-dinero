@@ -1203,9 +1203,13 @@ $("#confirmDelete").onclick=async e=>{
     state[collection]=state[collection].filter(x=>x.id!==deleteRequest.id);
   }
   setButtonBusy(e.currentTarget,true,"Eliminando…");
-  if(await saveState(previousState)){
-    $("#confirmModal").classList.add("hidden");pendingDelete=null;const context=loanDetailReturnContext;loanDetailReturnContext=null;render();if(context&&currentPage==="prestamos")openLoanDetail(context.key,context.loanId);toast(deleteRequest.kind==="loanPayment"?"Abono eliminado y saldo actualizado en Google Sheets":"Registro eliminado de Google Sheets");
-  }else setButtonBusy(e.currentTarget,false);
+  try{
+    if(await saveState(previousState)){
+      $("#confirmModal").classList.add("hidden");pendingDelete=null;const context=loanDetailReturnContext;loanDetailReturnContext=null;render();if(context&&currentPage==="prestamos")openLoanDetail(context.key,context.loanId);toast(deleteRequest.kind==="loanPayment"?"Abono eliminado y saldo actualizado en Google Sheets":"Registro eliminado de Google Sheets");
+    }
+  }finally{
+    setButtonBusy($("#confirmDelete"),false);
+  }
 };
 function openLoanPaymentEditor(loanId,paymentId){
   const loan=state.loans.find(x=>x.id===loanId),payment=loan&&findLoanPayment(loan,paymentId);if(!loan||!payment){toast("No se encontró el abono que quieres editar");return}
