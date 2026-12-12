@@ -254,7 +254,7 @@ function periodOpening() {
 function flowCard(flow, balance) {
   const opening = periodOpening();
   const closing = balance?.closing ?? null;
-  const tol = .5 / 10 ** currencyDecimals(state.country);
+  const tol = 1 / 10 ** currencyDecimals(state.country);
   const ins = [["inc", "Ingresos", flow.income, "sin préstamos"], ["snd", "Transferencias recibidas", flow.received, "transferencias"], ["loan", "Préstamos recibidos", flow.loanIn, "no es ingreso"], ["adj", "Ajustes", flow.adjustIn, "correcciones"]].filter(x => x[2] > 0);
   const outs = [["exp", "Gastos", flow.expense, "consumo"], ["snd", "Transferencias enviadas", flow.sent, "no es gasto"], ["loan", "Préstamos", flow.loanOut, "abonos a capital"], ["adj", "Ajustes", flow.adjustOut, "correcciones"]].filter(x => x[2] > 0);
   if (!ins.length && !outs.length && opening === null) return `<article class="dz-panel"><div class="dz-head"><div><h3>Flujo del periodo</h3><p>Lo que entró frente a lo que salió</p></div></div>${empty("Sin movimientos", "No hay entradas ni salidas en este periodo.")}</article>`;
