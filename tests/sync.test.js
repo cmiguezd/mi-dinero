@@ -101,15 +101,6 @@ let t = Date.now(); const clock = () => ++t;
   a.online = true; a.sync(); b.sync();
   ok(b.state.loans[0].balance === 80 && b.state.transactions.some(x => x.id === 'tx9'), '8: abono y su movimiento llegan juntos');
 }
-// 9) La configuración de países nuevos se sincroniza entre dispositivos como parte del estado compartido.
-{
-  const srv = makeServer(base), phone = makeDevice('iphone', srv, clock), pc = makeDevice('pc', srv, clock);
-  phone.state.countries = [{ id: 'CN', name: 'China', currency: 'CNY' }, { id: 'CO', name: 'Colombia', currency: 'COP' }];
-  pc.state.countries = clone(phone.state.countries);
-  phone.edit(s => { s.countries.push({ id: 'country_us', name: 'Estados Unidos', currency: 'USD', decimals: 2 }); });
-  phone.sync(); pc.sync();
-  ok(pc.state.countries.some(c => c.id === 'country_us' && c.currency === 'USD'), '9: país agregado se comparte con otros dispositivos');
-}
 console.log(fails ? `${fails} de ${n} pruebas FALLARON` : `OK: ${n} pruebas de sincronización`);
 if (fails) process.exit(1);
 

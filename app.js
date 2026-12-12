@@ -5,12 +5,8 @@ const LEGACY_RECURRING_CHECKS_KEY = "mi-dinero-recurring-checks";
 const RECURRING_CHECKS_MIGRATION_KEY = "mi-dinero-recurring-checks-migrated-v1";
 const LOAN_SETTLED_FILTER_KEY = "mi-dinero-hide-settled-loans";
 const LAST_SYNC_KEY = "mi-dinero-last-successful-sync";
-const DEFAULT_COUNTRIES = [
-  {id:"CN",name:"China",currency:"CNY",symbol:"¥",locale:"zh-CN",decimals:2},
-  {id:"CO",name:"Colombia",currency:"COP",symbol:"$",locale:"es-CO",decimals:0}
-];
 const blankState = () => ({
-  version: 3, country: "CN", countries: structuredClone(DEFAULT_COUNTRIES),
+  version: 3, country: "CN",
   transactions: [], accounts: [], budgets: [], transfers: [], loans: [], recurrings: [], recurringChecks: {},
   settings: { user: "Carlos", email: "Cuenta local", dataSource: "Este dispositivo" }
 });
@@ -30,26 +26,10 @@ let dashboardCategory = "";
 let dashboardMerchant = "";
 const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];
-const meta = new Proxy({}, {
-  get(_target,id) {
-    return state.countries?.find(country=>country.id===id)
-      || DEFAULT_COUNTRIES.find(country=>country.id===id)
-      || DEFAULT_COUNTRIES[0];
-  }
-});
-function currencyDecimals(country=state.country){
-  const value=Number(meta[country]?.decimals);
-  if(Number.isInteger(value)&&value>=0&&value<=4)return value;
-  try{return new Intl.NumberFormat(meta[country].locale,{style:"currency",currency:meta[country].currency}).resolvedOptions().maximumFractionDigits}
-  catch{return 2}
-}
-function makeCountryProfile(id,name,currency){
-  try{
-    const formatter=new Intl.NumberFormat("es",{style:"currency",currency});
-    const symbol=formatter.formatToParts(1).find(part=>part.type==="currency")?.value||currency;
-    return {id,name,currency,symbol,locale:"es",decimals:formatter.resolvedOptions().maximumFractionDigits};
-  }catch{return null}
-}
+const meta = {
+  CN:{name:"China",currency:"CNY",symbol:"¥",locale:"zh-CN"},
+  CO:{name:"Colombia",currency:"COP",symbol:"$",locale:"es-CO"}
+};
 const fallbackCategories = ["Alimentación","Vivienda","Transporte","Servicios","Salud","Compras","Entretenimiento","Viajes","Educación","Comisión bancaria","Otros"];
 const pageNames={resumen:"Resumen",cuentas:"Cuentas",transacciones:"Transacciones",presupuestos:"Presupuestos",transferencias:"Transferencias",prestamos:"Préstamos",recurrentes:"Recurrentes",configuracion:"Configuración"};
 const mobilePrimaryActions={
@@ -62,18 +42,8 @@ const mobilePrimaryActions={
   prestamos:{kind:"loan",label:"Nuevo préstamo"}
 };
 
-const STATE_COLLECTIONS=["transactions","accounts","budgets","transfers","loans","recurrings"];
-function normalizeStateData(data){
-  const next={...blankState(),...(data&&typeof data==="object"?data:{})};
-  STATE_COLLECTIONS.forEach(key=>{if(!Array.isArray(next[key]))next[key]=[]});
-  const countries=Array.isArray(next.countries)?next.countries.filter(item=>item&&typeof item==="object"&&item.id&&item.currency):[];
-  next.countries=[...DEFAULT_COUNTRIES.filter(item=>!countries.some(country=>country.id===item.id)),...countries];
-  if(!next.recurringChecks||typeof next.recurringChecks!=="object"||Array.isArray(next.recurringChecks))next.recurringChecks={};
-  if(!next.settings||typeof next.settings!=="object"||Array.isArray(next.settings))next.settings={...blankState().settings};
-  return next;
-}
-function initialState(){return normalizeStateData(window.MI_DINERO_INITIAL_DATA?structuredClone(window.MI_DINERO_INITIAL_DATA):blankState())}
-function loadState(){try{const saved=localStorage.getItem(STORAGE_KEY);return normalizeStateData(saved?JSON.parse(saved):initialState())}catch{return initialState()}}
+function initialState(){return window.MI_DINERO_INITIAL_DATA?{...blankState(),...structuredClone(window.MI_DINERO_INITIAL_DATA)}:blankState()}
+function loadState(){try{const saved=localStorage.getItem(STORAGE_KEY);return saved?{...blankState(),...JSON.parse(saved)}:initialState()}catch{return initialState()}}
 function displayLastSync(){
   const el=$("#liveSyncTime");if(!el)return;
   const saved=localStorage.getItem(LAST_SYNC_KEY),value=Number(saved)||Date.parse(saved||"");
@@ -100,7 +70,7 @@ async function saveState(previousState){
   }
 }
 function uid(prefix="r"){return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2,8)}`}
-function money(value,country=state.country){const decimals=currencyDecimals(country);return new Intl.NumberFormat(meta[country].locale,{style:"currency",currency:meta[country].currency,minimumFractionDigits:decimals,maximumFractionDigits:decimals}).format(Number(value)||0)}
+function money(value,country=state.country){return new Intl.NumberFormat(meta[country].locale,{style:"currency",currency:meta[country].currency,maximumFractionDigits:country==="CO"?0:2}).format(Number(value)||0)}
 function dateLabel(date){if(!date)return "";return new Intl.DateTimeFormat("es",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(`${date}T12:00:00Z`))}
 // Fecha local del dispositivo (toISOString usa UTC: en China antes de las 8:00 daba el día anterior).
 function today(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
@@ -161,11 +131,11 @@ function openCategoryActionDialog(mode,name){
       <form id="categoryRenameForm"><label>Nombre de la categoría<input class="input" id="categoryRenameInput" maxlength="60" value="${escapeAttr(name)}" autocomplete="off"></label><div class="form-actions"><button type="button" class="button ghost" data-category-action-close>Cancelar</button><button type="submit" class="button">Guardar cambios</button></div></form>`;
   }else if(usage){
     card.innerHTML=`<div class="modal-head"><div><p class="eyebrow">CATEGORÍA</p><h2>No se puede eliminar</h2></div><button type="button" class="icon-button" data-category-action-close aria-label="Cerrar"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
-      <div class="category-action-message"><div class="danger-icon"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></div><p><strong>“${escapeHtml(name)}” tiene ${usage} ${usage===1?"transacción":"transacciones"} asignada${usage===1?"":"s"}.</strong><span>Primero debes reasignarlas a otra categoría.</span></p></div>
+      <div class="category-action-message"><div class="danger-icon"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></div><p><strong>“${escapeHtml(name)}” tiene ${usage} ${usage===1?"transacción":"transacciones"} asignada${usage===1?"":"s"}.</strong><span>Primero debes reasignarlas a otra categoría en China o Colombia.</span></p></div>
       <div class="form-actions"><button type="button" class="button" data-category-action-close>Entendido</button></div>`;
   }else{
     card.innerHTML=`<div class="modal-head"><div><p class="eyebrow">CATEGORÍA</p><h2>Eliminar categoría</h2></div><button type="button" class="icon-button" data-category-action-close aria-label="Cerrar"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
-      <div class="category-action-message"><div class="danger-icon"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></div><p><strong>¿Eliminar “${escapeHtml(name)}”?</strong><span>Esta categoría se quitará del catálogo compartido.</span></p></div>
+      <div class="category-action-message"><div class="danger-icon"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></div><p><strong>¿Eliminar “${escapeHtml(name)}”?</strong><span>Esta categoría se quitará del catálogo compartido de China y Colombia.</span></p></div>
       <div class="form-actions"><button type="button" class="button ghost" data-category-action-close>Cancelar</button><button type="button" class="button danger" id="confirmCategoryDelete">Eliminar</button></div>`;
   }
   modal.classList.remove("hidden");
@@ -190,7 +160,7 @@ function storedLegacyRecurringChecks(){
   }catch{return {}}
 }
 function checkedRecurringCount(checks={}){
-  return Object.values(checks).reduce((total,byCountry)=>total+Object.values(byCountry||{}).filter(Boolean).length,0);
+  return ["CN","CO"].reduce((total,country)=>total+Object.values(checks[country]||{}).filter(Boolean).length,0);
 }
 function restoreLegacyRecurringChecks(next){
   const legacy=storedLegacyRecurringChecks();
@@ -373,25 +343,13 @@ function merchantGroups(tx=dashboardTransactions({ignoreMerchant:true})){
 function isFlexibleCategory(category=""){
   return /(restaur|comida|aliment|mercado|compra|entreten|ocio|viaje|belleza|hormiga|transporte|delivery|ropa|regalo|suscrip)/i.test(category);
 }
-function renderCountrySwitch(){
-  const switcher=$("#countrySwitch");if(!switcher)return;
-  $("#countrySwitch [data-added-country]").forEach(button=>button.remove());
-  (state.countries||[]).filter(country=>!["CN","CO"].includes(country.id)).forEach(country=>{
-    const button=document.createElement("button");button.type="button";button.dataset.country=country.id;button.dataset.addedCountry="true";
-    button.setAttribute("aria-label",`Ver finanzas de ${country.name}`);
-    const badge=document.createElement("span");badge.className="country-flag country-flag-custom";badge.setAttribute("aria-hidden","true");badge.textContent=String(country.currency||"").slice(0,2);
-    const label=document.createElement("span");label.className="country-name";label.textContent=country.name;
-    button.append(badge,label);switcher.appendChild(button);
-  });
-  $("#countrySwitch button").forEach(button=>button.classList.toggle("active",button.dataset.country===state.country));
-}
 function render(){
   applyTheme();
   document.body.dataset.country=state.country;
   document.body.dataset.page=currentPage;
   $("#pageTitle").textContent=pageNames[currentPage];
   $$(".nav-item").forEach(x=>x.classList.toggle("active",x.dataset.page===currentPage));
-  renderCountrySwitch();
+  document.querySelectorAll("#countrySwitch button").forEach(x=>x.classList.toggle("active",x.dataset.country===state.country));
   const views={resumen:renderDashboard,cuentas:renderAccounts,transacciones:renderTransactions,presupuestos:renderBudgets,transferencias:renderTransfers,prestamos:renderLoans,recurrentes:renderRecurrings,configuracion:renderSettings};
   $("#globalPeriodSlot").innerHTML=globalPeriodBar();
   $("#content").innerHTML=views[currentPage]();
@@ -507,7 +465,7 @@ function renderAccounts(){
   const manualTotal=items.reduce((sum,item)=>sum+(Number(item.balance)||0),0);
   const dashboard=latestDashboardBalance();
   const difference=!items.length||dashboard.value===null?null:manualTotal-dashboard.value;
-  const tolerance=.5/10**currencyDecimals(state.country);
+  const tolerance=state.country==="CO"?.5:.005;
   const matches=difference!==null&&Math.abs(difference)<tolerance;
   const differenceTone=difference===null?"is-unavailable":matches?"is-match":difference>0?"is-over":"is-under";
   const differenceValue=!items.length?"Pendiente":difference===null?"No disponible":matches?money(0):signedMoney(difference);
@@ -533,7 +491,7 @@ function renderAccounts(){
     <section class="account-grid">${items.length?items.map(item=>`<article class="panel account-card"><div class="account-card-top">${accountBrandMark(item.name)}<div class="row-actions"><button data-edit="account" data-id="${item.id}" title="Editar cuenta" aria-label="Editar ${escapeAttr(item.name)}"><i class="bi bi-pencil-square" aria-hidden="true"></i></button><button data-delete="account" data-id="${item.id}" title="Eliminar cuenta" aria-label="Eliminar ${escapeAttr(item.name)}"><i class="bi bi-trash3" aria-hidden="true"></i></button></div></div><h3>${escapeHtml(item.name)}</h3><strong class="account-card-balance">${money(item.balance)}</strong><small class="${accountIsStale(item.updatedAt)?"is-stale":""}">${escapeHtml(accountUpdateLabel(item.updatedAt))}${accountIsStale(item.updatedAt)?" · actualízala antes de conciliar":""}</small></article>`).join(""):empty("Aún no tienes cuentas registradas",`Agrega bancos, billeteras o efectivo de ${meta[state.country].name} para comparar su total.`)}</section>`;
 }
 function chartMoney(value){
-  const decimals=currencyDecimals(state.country);
+  const decimals=state.country==="CO"?0:2;
   const number=Number(value)||0;
   const formatted=new Intl.NumberFormat("en-US",{minimumFractionDigits:0,maximumFractionDigits:decimals}).format(Math.abs(number));
   return `${number<0?"−":""}${meta[state.country].symbol}${formatted}`;
@@ -816,27 +774,15 @@ function renderRecurrings(){
   return `${pageHead("Pagos recurrentes",`Recordatorios de gastos e ingresos periódicos.`,actions)}
   <div class="panel table-panel">${items.length?`<div class="recurring-check-summary"><span><strong>${checkedCount}</strong> de ${items.length} pagados</span><span class="rc-progress" aria-hidden="true"><i style="width:${items.length?checkedCount/items.length*100:0}%"></i></span><small>Al marcar un pago, revisa y guarda su transacción. Reiniciar los checks conserva el historial.</small></div><div class="transaction-list recurring-list">${items.map(x=>{const checked=isRecurringChecked(x.id);return `<div class="transaction-row recurring-row ${checked?"is-paid":""}" data-recurring-row="${x.id}"><label class="recurring-check" title="${checked?"Marcar como pendiente":"Registrar pago"}"><input type="checkbox" data-recurring-check="${x.id}" ${checked?"checked":""} aria-label="${checked?"Marcar como pendiente":"Registrar pago"}: ${escapeAttr(x.description)}"><span aria-hidden="true"><i class="bi bi-check-lg"></i></span></label><div class="tx-icon"><i class="bi bi-arrow-repeat" aria-hidden="true"></i></div><div><strong>${escapeHtml(x.description)}</strong><small>${x.merchant?`${escapeHtml(x.merchant)} · `:""}${escapeHtml(x.frequency)} · Día ${x.day}${(()=>{const d=Number(x.day)-new Date().getDate();return !checked&&x.frequency==="Mensual"&&d>=0&&d<=5?` <b class="rc-soon">${d===0?"Vence hoy":`Vence en ${d} ${d===1?"día":"días"}`}</b>`:""})()}</small></div><span class="amount ${x.type}">${money(x.amount)}</span><div class="row-actions"><button data-edit="recurring" data-id="${x.id}"><i class="bi bi-pencil-square" aria-hidden="true"></i></button><button data-delete="recurring" data-id="${x.id}"><i class="bi bi-trash3" aria-hidden="true"></i></button></div></div>`}).join("")}</div>`:empty("Sin pagos recurrentes","Agrega recordatorios para registrar los movimientos cuando se paguen.")}</div>`;
 }
-function renderSettings(){const cloud=window.MiDineroCloud,connected=cloud?.isConnected(),status=window.miDineroCloudStatus?.text||"Falta configurar Google OAuth";const categories=availableCategories();return `${pageHead("Configuración","Administra países, categorías, apariencia, sincronización y respaldos.")}
+function renderSettings(){const cloud=window.MiDineroCloud,connected=cloud?.isConnected(),status=window.miDineroCloudStatus?.text||"Falta configurar Google OAuth";const categories=availableCategories();return `${pageHead("Configuración","Administra categorías, apariencia, sincronización y copias de seguridad.")}
   <div class="panel category-manager-panel">
-    <div class="category-manager-head"><div><h3>Categorías compartidas</h3><p class="muted">Un catálogo común para todos los países.</p></div><div class="category-manager-actions"><button type="button" class="button" id="showAddCategory"><i class="bi bi-plus-lg" aria-hidden="true"></i>Agregar</button><button type="button" class="button ghost" id="openCategoryManager">Editar</button></div></div>
+    <div class="category-manager-head"><div><h3>Categorías compartidas</h3><p class="muted">Un solo catálogo para China y Colombia.</p></div><div class="category-manager-actions"><button type="button" class="button" id="showAddCategory"><i class="bi bi-plus-lg" aria-hidden="true"></i>Agregar</button><button type="button" class="button ghost" id="openCategoryManager">Editar</button></div></div>
     <div class="category-add hidden" id="categoryAddForm"><input class="input" id="newCategoryName" maxlength="60" placeholder="Nombre de la nueva categoría"><button type="button" class="button" id="addCategory">Guardar</button><button type="button" class="button ghost" id="cancelAddCategory">Cancelar</button></div>
-  </div>
-  <div class="panel country-manager-panel">
-    <div class="country-manager-head"><div><h3>Países y monedas</h3><p class="muted">Cada país tiene sus propios movimientos, cuentas, presupuestos y recurrentes.</p></div><button type="button" class="button" id="showAddCountry"><i class="bi bi-plus-lg" aria-hidden="true"></i>Agregar país</button></div>
-    <div class="country-profile-list" role="list">${(state.countries||[]).map(country=>`<div class="country-profile-row" role="listitem"><span class="country-profile-badge" aria-hidden="true">${escapeHtml(String(country.currency||"").slice(0,2))}</span><div class="country-profile-copy"><strong>${escapeHtml(country.name)}</strong><small>${escapeHtml(country.currency)} · ${currencyDecimals(country.id)} ${currencyDecimals(country.id)===1?"decimal":"decimales"}</small></div></div>`).join("")}</div>
-    <div class="country-add-form hidden" id="countryAddForm">
-      <div class="form-grid">
-        <div class="field"><label for="newCountryName">País o territorio</label><input class="input" id="newCountryName" maxlength="60" placeholder="Ej. Estados Unidos" autocomplete="country-name"></div>
-        <div class="field"><label for="newCountryCurrency">Moneda (código de 3 letras)</label><input class="input" id="newCountryCurrency" maxlength="3" minlength="3" pattern="[A-Za-z]{3}" placeholder="Ej. USD" autocapitalize="characters" spellcheck="false"></div>
-      </div>
-      <small class="field-help">Usaremos los decimales estándar de la moneda. Las transferencias conservarán el importe recibido que registres.</small>
-      <div class="form-actions"><button type="button" class="button ghost" id="cancelAddCountry">Cancelar</button><button type="button" class="button" id="addCountry">Guardar país</button></div>
-    </div>
   </div>
   <div class="modal-backdrop hidden" id="categoryManagerModal" role="dialog" aria-modal="true" aria-labelledby="categoryManagerTitle">
     <div class="modal-card category-manager-modal">
       <div class="modal-head"><div><p class="eyebrow">CONFIGURACIÓN</p><h2 id="categoryManagerTitle">Editar categorías</h2></div><button type="button" class="icon-button" id="closeCategoryManager" aria-label="Cerrar"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
-      <div class="info-notice"><span aria-hidden="true"><i class="bi bi-info-circle"></i></span><p><strong>Importante:</strong> no puedes eliminar una categoría si tiene transacciones asignadas en algún país. Primero debes reasignarlas a otra categoría.</p></div>
+      <div class="info-notice"><span aria-hidden="true"><i class="bi bi-info-circle"></i></span><p><strong>Importante:</strong> no puedes eliminar una categoría si tiene transacciones asignadas en China o Colombia. Primero debes reasignarlas a otra categoría.</p></div>
       <div class="category-manager-list">${categories.map(name=>{const usage=categoryUsage(name);return `<div class="category-manager-row"><div><strong>${escapeHtml(name)}</strong><small>${usage} ${usage===1?"transacción":"transacciones"}</small></div><div class="row-actions category-row-actions"><button type="button" data-category-rename="${escapeAttr(name)}" aria-label="Editar ${escapeAttr(name)}" title="Editar categoría"><i class="bi bi-pencil-square" aria-hidden="true"></i></button><button type="button" data-category-delete="${escapeAttr(name)}" class="${usage?"is-disabled":""}" aria-label="Eliminar ${escapeAttr(name)}" title="${usage?"Ver por qué no se puede eliminar":"Eliminar categoría"}"><i class="bi bi-trash3" aria-hidden="true"></i></button></div></div>`}).join("")}</div>
       <div class="modal-backdrop hidden category-action-backdrop" id="categoryActionModal" role="dialog" aria-modal="true">
         <div class="confirm-card category-action-card" id="categoryActionCard"></div>
@@ -982,21 +928,6 @@ function bindPage(){
   const clearChartFilters=$("[data-clear-chart-filters]");if(clearChartFilters)clearChartFilters.onclick=()=>{dashboardCategory="";render()};
   const clearPeriod=$("[data-clear-period]");if(clearPeriod)clearPeriod.onclick=()=>{dashboardYear=periodOptions()[0]||String(new Date().getFullYear());dashboardMonth="all";dashboardCategory="";savePeriod();render()};
   $$("[data-theme-option]").forEach(button=>button.onclick=()=>{localStorage.setItem(THEME_KEY,button.dataset.themeOption);applyTheme(button.dataset.themeOption);render();toast(button.dataset.themeOption==="light"?"Modo día activado":"Modo noche activado")});
-  const countryAddForm=$("#countryAddForm");
-  if($("#showAddCountry"))$("#showAddCountry").onclick=()=>{countryAddForm?.classList.remove("hidden");$("#newCountryName")?.focus()};
-  if($("#cancelAddCountry"))$("#cancelAddCountry").onclick=()=>{countryAddForm?.classList.add("hidden");$("#newCountryName").value="";$("#newCountryCurrency").value=""};
-  if($("#newCountryCurrency"))$("#newCountryCurrency").oninput=e=>{e.currentTarget.value=e.currentTarget.value.replace(/[^a-z]/gi,"").toUpperCase()};
-  if($("#addCountry"))$("#addCountry").onclick=async e=>{
-    const name=$("#newCountryName").value.trim().replace(/\s+/g," "),currency=$("#newCountryCurrency").value.trim().toUpperCase();
-    if(!name){toast("Escribe el nombre del país");$("#newCountryName").focus();return}
-    if(!/^[A-Z]{3}$/.test(currency)){toast("Escribe un código de moneda de tres letras, como USD");$("#newCountryCurrency").focus();return}
-    if((state.countries||[]).some(country=>country.name.localeCompare(name,"es",{sensitivity:"base"})===0)){toast("Ese país ya está agregado");return}
-    const profile=makeCountryProfile(uid("country"),name,currency);
-    if(!profile){toast("No reconocí ese código de moneda. Revisa que sea un código ISO válido, como USD o EUR.");$("#newCountryCurrency").focus();return}
-    const previousState=structuredClone(state);state.countries.push(profile);setButtonBusy(e.currentTarget,true,"Guardando…");
-    try{if(await saveState(previousState)){render();toast(`${name} agregado con ${currency}`)}}
-    finally{setButtonBusy($("#addCountry"),false)}
-  };
   const categoryAddForm=$("#categoryAddForm"),categoryManagerModal=$("#categoryManagerModal");
   if($("#showAddCategory"))$("#showAddCategory").onclick=()=>{categoryAddForm.classList.remove("hidden");$("#newCategoryName")?.focus()};
   if($("#cancelAddCategory"))$("#cancelAddCategory").onclick=()=>{categoryAddForm.classList.add("hidden");$("#newCategoryName").value=""};
@@ -1091,14 +1022,14 @@ function openForm(kind,id=null,defaults=null){
   $("#modalTitle").textContent=kind==="transaction"?`${id?"Editar movimiento":"Nuevo movimiento"} · ${meta[country].name}`:map[kind];
   const typeOpts=[{value:"gasto",label:"Gasto"},{value:"ingreso",label:"Ingreso"},{value:"cobro",label:"Cobro / reembolso"},{value:"ajuste",label:"Ajuste"}];
   const categoryNames=availableCategories(),catOpts=categoryNames.map(x=>({value:x,label:x}));
-  const countryOpts=(state.countries||[]).map(country=>({value:country.id,label:`${escapeHtml(country.name)} (${escapeHtml(country.currency)} ${escapeHtml(country.symbol)})`}));
+  const countryOpts=[{value:"CN",label:"China (CNY ¥)"},{value:"CO",label:"Colombia (COP $)"}];
   let html="";
   if(kind==="transaction")html=transactionFormHtml(item);
   if(kind==="account")html=`<div class="field full"><label for="accountCountry">País de la cuenta</label><select class="select" id="accountCountry" name="country" data-account-country>${countryOpts.map(o=>`<option value="${o.value}" ${o.value===country?"selected":""}>${o.label}</option>`).join("")}</select></div><div class="field full"><label for="accountName">Nombre de la cuenta</label><input class="input" id="accountName" name="name" type="text" maxlength="80" value="${escapeAttr(item?.name||"")}" placeholder="Ej. ICBC, Nequi o Efectivo" autocomplete="off" required></div>${moneyField(`Saldo actual (${cur})`,"balance",item?.balance??"",country,{full:true,allowNegative:true,help:"Reemplaza el saldo anterior"})}`;
   if(kind==="budget")html=formField("Categoría","category","text",item?.category||categoryNames[0],catOpts)+moneyField(`Límite mensual (${cur})`,"amount",item?.amount??"",country);
   if(kind==="transfer"){
-    const from=item?.from||state.country,to=item?.to||(state.countries||[]).find(country=>country.id!==from)?.id||from;
-    html=formField("Desde","from","text",from,countryOpts)+formField("Hacia","to","text",to,countryOpts.filter(option=>option.value!==from))
+    const from=item?.from||state.country,to=item?.to||(from==="CN"?"CO":"CN");
+    html=formField("Desde","from","text",from,countryOpts)+formField("Hacia","to","text",to,countryOpts.slice().reverse())
       +moneyField("Enviaste","sent",item?.sent??"",from)+moneyField("Comisión (opcional)","fee",item?.fee??0,from,{required:false})
       +moneyField("Llegó","received",item?.received??"",to)+formField("Fecha de envío","date","date",item?.date||today())
       +`<div class="field"><label for="arrivalDate">Fecha de llegada <span class="tx-optional">· opcional</span></label><input class="input" id="arrivalDate" name="arrivalDate" type="date" value="${escapeAttr(item?.arrivalDate||"")}"></div>`
@@ -1381,7 +1312,7 @@ window.addEventListener("resize",()=>{
 $("#refreshButton").onclick=()=>{const cloud=window.MiDineroCloud;if(!cloud?.isConnected()){toast("Conecta Google Sheets para actualizar los datos");cloud?.showLogin?.();return}cloud.pull()};
 window.miDineroGetState=()=>structuredClone(state);
 let pendingMerchantMigration=false;
-window.miDineroApplyState=(next,{silent=false}={})=>{const viewingCountry=state?.country;state=normalizeStateData(restoreLegacyRecurringChecks(next));if(viewingCountry)state.country=viewingCountry;if(migrateMerchantDetail(state)>0)pendingMerchantMigration=true;localStorage.setItem(STORAGE_KEY,JSON.stringify(state));render();if(!silent)toast("Datos sincronizados desde Google Sheets")};
+window.miDineroApplyState=(next,{silent=false}={})=>{const viewingCountry=state?.country;state={...blankState(),...restoreLegacyRecurringChecks(next)};if(viewingCountry)state.country=viewingCountry;if(migrateMerchantDetail(state)>0)pendingMerchantMigration=true;localStorage.setItem(STORAGE_KEY,JSON.stringify(state));render();if(!silent)toast("Datos sincronizados desde Google Sheets")};
 window.miDineroGetPendingRecurringChecksMigration=()=>pendingLegacyRecurringChecksMigration||pendingMerchantMigration?structuredClone(state):null;
 window.miDineroCompleteRecurringChecksMigration=()=>{
   pendingLegacyRecurringChecksMigration=false;pendingMerchantMigration=false;
