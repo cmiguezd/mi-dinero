@@ -10,6 +10,7 @@ const blankState = () => ({
   transactions: [], accounts: [], budgets: [], transfers: [], loans: [], recurrings: [], recurringChecks: {},
   settings: { user: "Carlos", email: "Cuenta local", dataSource: "Este dispositivo" }
 });
+const STATE_COLLECTIONS=["transactions","accounts","budgets","transfers","loans","recurrings"];
 let state = loadState();
 let currentPage = "resumen";
 let colorTheme = localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
@@ -42,7 +43,6 @@ const mobilePrimaryActions={
   prestamos:{kind:"loan",label:"Nuevo préstamo"}
 };
 
-const STATE_COLLECTIONS=["transactions","accounts","budgets","transfers","loans","recurrings"];
 function normalizeStateData(data){
   const next={...blankState(),...(data&&typeof data==="object"?data:{})};
   STATE_COLLECTIONS.forEach(key=>{if(!Array.isArray(next[key]))next[key]=[]});
