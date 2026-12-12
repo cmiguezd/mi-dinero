@@ -62,8 +62,18 @@ const mobilePrimaryActions={
   prestamos:{kind:"loan",label:"Nuevo préstamo"}
 };
 
-function initialState(){return window.MI_DINERO_INITIAL_DATA?{...blankState(),...structuredClone(window.MI_DINERO_INITIAL_DATA)}:blankState()}
-function loadState(){try{const saved=localStorage.getItem(STORAGE_KEY);return saved?{...blankState(),...JSON.parse(saved)}:initialState()}catch{return initialState()}}
+const STATE_COLLECTIONS=["transactions","accounts","budgets","transfers","loans","recurrings"];
+function normalizeStateData(data){
+  const next={...blankState(),...(data&&typeof data==="object"?data:{})};
+  STATE_COLLECTIONS.forEach(key=>{if(!Array.isArray(next[key]))next[key]=[]});
+  const countries=Array.isArray(next.countries)?next.countries.filter(item=>item&&typeof item==="object"&&item.id&&item.currency):[];
+  next.countries=[...DEFAULT_COUNTRIES.filter(item=>!countries.some(country=>country.id===item.id)),...countries];
+  if(!next.recurringChecks||typeof next.recurringChecks!=="object"||Array.isArray(next.recurringChecks))next.recurringChecks={};
+  if(!next.settings||typeof next.settings!=="object"||Array.isArray(next.settings))next.settings={...blankState().settings};
+  return next;
+}
+function initialState(){return normalizeStateData(window.MI_DINERO_INITIAL_DATA?structuredClone(window.MI_DINERO_INITIAL_DATA):blankState())}
+function loadState(){try{const saved=localStorage.getItem(STORAGE_KEY);return normalizeStateData(saved?JSON.parse(saved):initialState())}catch{return initialState()}}
 function displayLastSync(){
   const el=$("#liveSyncTime");if(!el)return;
   const saved=localStorage.getItem(LAST_SYNC_KEY),value=Number(saved)||Date.parse(saved||"");
@@ -1371,7 +1381,7 @@ window.addEventListener("resize",()=>{
 $("#refreshButton").onclick=()=>{const cloud=window.MiDineroCloud;if(!cloud?.isConnected()){toast("Conecta Google Sheets para actualizar los datos");cloud?.showLogin?.();return}cloud.pull()};
 window.miDineroGetState=()=>structuredClone(state);
 let pendingMerchantMigration=false;
-window.miDineroApplyState=(next,{silent=false}={})=>{const viewingCountry=state?.country;state={...blankState(),...restoreLegacyRecurringChecks(next)};if(viewingCountry)state.country=viewingCountry;if(migrateMerchantDetail(state)>0)pendingMerchantMigration=true;localStorage.setItem(STORAGE_KEY,JSON.stringify(state));render();if(!silent)toast("Datos sincronizados desde Google Sheets")};
+window.miDineroApplyState=(next,{silent=false}={})=>{const viewingCountry=state?.country;state=normalizeStateData(restoreLegacyRecurringChecks(next));if(viewingCountry)state.country=viewingCountry;if(migrateMerchantDetail(state)>0)pendingMerchantMigration=true;localStorage.setItem(STORAGE_KEY,JSON.stringify(state));render();if(!silent)toast("Datos sincronizados desde Google Sheets")};
 window.miDineroGetPendingRecurringChecksMigration=()=>pendingLegacyRecurringChecksMigration||pendingMerchantMigration?structuredClone(state):null;
 window.miDineroCompleteRecurringChecksMigration=()=>{
   pendingLegacyRecurringChecksMigration=false;pendingMerchantMigration=false;
