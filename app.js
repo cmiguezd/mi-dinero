@@ -42,8 +42,16 @@ const mobilePrimaryActions={
   prestamos:{kind:"loan",label:"Nuevo préstamo"}
 };
 
-function initialState(){return window.MI_DINERO_INITIAL_DATA?{...blankState(),...structuredClone(window.MI_DINERO_INITIAL_DATA)}:blankState()}
-function loadState(){try{const saved=localStorage.getItem(STORAGE_KEY);return saved?{...blankState(),...JSON.parse(saved)}:initialState()}catch{return initialState()}}
+const STATE_COLLECTIONS=["transactions","accounts","budgets","transfers","loans","recurrings"];
+function normalizeStateData(data){
+  const next={...blankState(),...(data&&typeof data==="object"?data:{})};
+  STATE_COLLECTIONS.forEach(key=>{if(!Array.isArray(next[key]))next[key]=[]});
+  if(!next.recurringChecks||typeof next.recurringChecks!=="object"||Array.isArray(next.recurringChecks))next.recurringChecks={};
+  if(!next.settings||typeof next.settings!=="object"||Array.isArray(next.settings))next.settings={...blankState().settings};
+  return next;
+}
+function initialState(){return normalizeStateData(window.MI_DINERO_INITIAL_DATA?structuredClone(window.MI_DINERO_INITIAL_DATA):blankState())}
+function loadState(){try{const saved=localStorage.getItem(STORAGE_KEY);return normalizeStateData(saved?JSON.parse(saved):initialState())}catch{return initialState()}}
 function displayLastSync(){
   const el=$("#liveSyncTime");if(!el)return;
   const saved=localStorage.getItem(LAST_SYNC_KEY),value=Number(saved)||Date.parse(saved||"");
@@ -352,7 +360,12 @@ function render(){
   document.querySelectorAll("#countrySwitch button").forEach(x=>x.classList.toggle("active",x.dataset.country===state.country));
   const views={resumen:renderDashboard,cuentas:renderAccounts,transacciones:renderTransactions,presupuestos:renderBudgets,transferencias:renderTransfers,prestamos:renderLoans,recurrentes:renderRecurrings,configuracion:renderSettings};
   $("#globalPeriodSlot").innerHTML=globalPeriodBar();
-  $("#content").innerHTML=views[currentPage]();
+  const content=$("#content");
+  try{content.innerHTML=views[currentPage]()}catch(error){
+    console.error("Mi Dinero render:",error);
+    content.innerHTML=`<section class="panel" role="alert"><h2>No se pudo mostrar esta sección</h2><p>La información sigue guardada. Puedes intentar sincronizar de nuevo.</p><details><summary>Detalle del error</summary><code>${escapeHtml(error?.message||String(error))}</code></details><div class="form-actions"><button type="button" class="button" id="renderRetrySync">Reintentar sincronización</button></div></section>`;
+  }
+  const retryRender=$("#renderRetrySync");if(retryRender)retryRender.onclick=()=>window.MiDineroCloud?.pull?.();
   displayLastSync();
   bindPage();
   updateMobileNavigation();
@@ -1312,7 +1325,7 @@ window.addEventListener("resize",()=>{
 $("#refreshButton").onclick=()=>{const cloud=window.MiDineroCloud;if(!cloud?.isConnected()){toast("Conecta Google Sheets para actualizar los datos");cloud?.showLogin?.();return}cloud.pull()};
 window.miDineroGetState=()=>structuredClone(state);
 let pendingMerchantMigration=false;
-window.miDineroApplyState=(next,{silent=false}={})=>{const viewingCountry=state?.country;state={...blankState(),...restoreLegacyRecurringChecks(next)};if(viewingCountry)state.country=viewingCountry;if(migrateMerchantDetail(state)>0)pendingMerchantMigration=true;localStorage.setItem(STORAGE_KEY,JSON.stringify(state));render();if(!silent)toast("Datos sincronizados desde Google Sheets")};
+window.miDineroApplyState=(next,{silent=false}={})=>{const viewingCountry=state?.country;state=normalizeStateData(restoreLegacyRecurringChecks(next));if(viewingCountry)state.country=viewingCountry;if(migrateMerchantDetail(state)>0)pendingMerchantMigration=true;localStorage.setItem(STORAGE_KEY,JSON.stringify(state));render();if(!silent)toast("Datos sincronizados desde Google Sheets")};
 window.miDineroGetPendingRecurringChecksMigration=()=>pendingLegacyRecurringChecksMigration||pendingMerchantMigration?structuredClone(state):null;
 window.miDineroCompleteRecurringChecksMigration=()=>{
   pendingLegacyRecurringChecksMigration=false;pendingMerchantMigration=false;
