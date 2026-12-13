@@ -396,3 +396,6 @@ html[data-theme="light"] .dz-line-path { filter: none; }
 @media (max-width: 980px) { .dz-o6 { order: 6; } }
 @media (max-width: 900px) { .live-sync-time { display:inline; } }
 @media (max-width: 640px) { .dz-year-balances { grid-template-columns:repeat(6,minmax(0,1fr)); row-gap:12px; } .dz-year-balance { min-height:108px; } .dz-year-value { font-size:8px; } }
+
+.cc-overdue { color: var(--warn) !important; }
+.cc-overdue strong { color: var(--warn) !important; }
