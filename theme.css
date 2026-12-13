@@ -16,7 +16,7 @@
   --bg: #0a0b0e; --panel: #111318; --panel2: #16181e; --line: #23262e; --line2: #2a2e38;
   --text: #f5f5f7; --muted: #9a9cb0; --faint: #6c6f7d;
   --accent: #c6f432; --accent-ink: #d4ff4a; --accent-soft: rgba(198, 244, 50, .10); --on-accent: #0a0b0e; --purple: #c6f432;
-  --inc: #3d7bff; --exp: #f5b800; --snd: #e5482a; --loan: #8b93a7; --adj: #6c6f7d; --saldo: #c6f432; --open: #4b5262;
+  --inc: #3d7bff; --exp: #f5b800; --snd: #e5482a; --loan: #8b93a7; --card: #ad8aff; --adj: #6c6f7d; --saldo: #c6f432; --open: #4b5262;
   --inc-ink: #9fbaff; --exp-ink: #ffd966;
   --good: #65d6a4; --warn: #ff8a00; --warn-ink: #ffb366; --bad: #f04438; --bad-ink: #ff9b8f;
   --green: #65d6a4; --red: #ff7c7c; --yellow: #ffcc4d; --blue: #7aa5ff;
@@ -28,7 +28,7 @@ html[data-theme="light"] {
   --bg: #f3f4f6; --panel: #ffffff; --panel2: #f0f1f4; --line: #e2e4e9; --line2: #d5d8df;
   --text: #15171c; --muted: #5f6370; --faint: #8a8d99;
   --accent: #c6f432; --accent-ink: #4d7c0f; --accent-soft: rgba(132, 184, 20, .14); --on-accent: #0a0b0e; --purple: #c6f432;
-  --inc: #2563eb; --exp: #c98a00; --snd: #d63d1f; --loan: #7a8194; --adj: #9a9da8; --saldo: #5a8f0e; --open: #aeb3bf;
+  --inc: #2563eb; --exp: #c98a00; --snd: #d63d1f; --loan: #7a8194; --card: #7853d6; --adj: #9a9da8; --saldo: #5a8f0e; --open: #aeb3bf;
   --inc-ink: #1d4ed8; --exp-ink: #8a5d00;
   --good: #15803d; --warn: #c2410c; --warn-ink: #c2410c; --bad: #dc2626; --bad-ink: #b91c1c;
   --green: #15803d; --red: #dc2626; --yellow: #8a5d00; --blue: #1d4ed8;
@@ -53,6 +53,66 @@ html[data-theme="light"] body[data-country] .button.ghost:hover { border-color: 
 .button.danger { background: var(--bad); color: #fff; box-shadow: none; }
 .nav-item.active { color: var(--text); background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
 .nav-item.active .nav-icon i { color: var(--accent-ink); }
+
+/* Tarjetas: mismas superficies, bordes y acentos del resto de Mi Dinero. */
+.cc-overview{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:14px;margin:0 0 15px}
+.cc-overview .dz-card{min-width:0}
+.cc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:15px}
+.cc-card{min-width:0;padding:20px}
+.cc-card-head{display:flex;align-items:center;gap:12px;min-width:0}
+.cc-card-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:13px;background:var(--accent-soft);color:var(--accent-ink);font-size:19px}
+.cc-card-head>div{min-width:0;flex:1}
+.cc-card-head h3{margin:0;font-size:16px}
+.cc-card-head p{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.45}
+.cc-cutoff{flex:none;color:var(--muted);font-size:11px}
+.cc-balance-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:22px;color:var(--muted);font-size:13px}
+.cc-balance-row strong{color:var(--text);font-size:23px}
+.cc-limit-track{height:7px;margin-top:11px;border-radius:8px;background:var(--panel2);overflow:hidden}
+.cc-limit-track span{display:block;height:100%;border-radius:inherit;background:var(--accent)}
+.cc-card-meta{display:flex;flex-wrap:wrap;gap:8px 16px;margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:11px}
+.cc-card-meta span{display:flex;gap:5px;align-items:baseline}
+.cc-card-meta strong{color:var(--text);font-weight:600}
+.cc-no-cutoff{line-height:1.5}
+.cc-trend-panel,.cc-purchases-panel{margin-top:15px;min-width:0}
+.cc-legend{display:flex;gap:13px;align-items:center;color:var(--muted);font-size:11px}
+.cc-legend span{display:inline-flex;align-items:center;gap:6px}
+.cc-legend i{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.cc-legend i.nu{background:var(--inc)}
+.cc-chart-scroll{width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+.cc-trend-chart{display:block;width:100%;min-width:500px;height:auto;overflow:visible}
+.cc-gridline{stroke:var(--line);stroke-width:1}
+.cc-axis-label{fill:var(--muted);font:11px "DM Sans",sans-serif}
+.cc-trend-line{fill:none;stroke:var(--accent);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.cc-trend-line.nu{stroke:var(--inc)}
+.cc-dot{fill:var(--accent);stroke:var(--panel);stroke-width:2}
+.cc-dot.nu{fill:var(--inc)}
+.cc-entry-form{margin:0 0 15px;padding:19px}
+.cc-entry-head{display:flex;justify-content:space-between;align-items:start;gap:16px;margin-bottom:17px}
+.cc-entry-head h3{margin:0;font-size:17px}
+.cc-entry-head p{margin:5px 0 0;color:var(--muted);font-size:12px}
+.cc-page-actions{flex-wrap:wrap}
+.cc-sort-wrap{display:flex;align-items:center;gap:8px;min-width:min(340px,45%)}
+.cc-sort-label{color:var(--muted);font-size:11px;white-space:nowrap}
+.cc-sort{min-width:210px;padding:8px 10px;font-size:12px}
+.cc-purchase-table{min-width:0}
+.cc-purchase-head,.cc-purchase-row{display:grid;grid-template-columns:minmax(190px,1.6fr) minmax(135px,1fr) minmax(130px,1fr) minmax(80px,.55fr);gap:14px;align-items:center}
+.cc-purchase-head{padding:0 12px 9px;border-bottom:1px solid var(--line);color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.cc-purchase-row{padding:13px 12px;border-bottom:1px solid var(--line);font-size:12px}
+.cc-purchase-row:last-child{border-bottom:0}
+.cc-purchase-row>div{min-width:0}
+.cc-purchase-row strong,.cc-purchase-row small{display:block}
+.cc-purchase-row strong{overflow-wrap:anywhere}
+.cc-purchase-row small{margin-top:4px;color:var(--muted);line-height:1.45}
+.cc-purchase-row>[data-label="Saldo por pagar"]{font-size:12px}
+.cc-due-amount{font-weight:700;color:var(--warn-ink)}
+.cc-empty-country{display:flex;align-items:center;gap:16px;padding:22px}
+.cc-empty-country h3{margin:0 0 5px;font-size:16px}
+.cc-empty-country p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
+.cc-empty-icon{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:14px;background:var(--accent-soft);color:var(--accent-ink);font-size:21px}
+.amount.pagoTarjeta{color:var(--warn-ink)}
+@media(max-width:1000px){.cc-overview{grid-template-columns:1fr 1fr}.cc-overview .dz-hero{grid-column:1/-1}}
+@media(max-width:700px){.cc-grid{grid-template-columns:1fr}.cc-page-actions{width:100%}.cc-page-actions .button{flex:1}.cc-card{padding:16px}.cc-cutoff{font-size:10px}.cc-sort-wrap{min-width:100%;align-items:stretch}.cc-purchases-panel .panel-head{align-items:flex-start;flex-direction:column}.cc-purchase-head{display:none}.cc-purchase-row{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:12px 4px}.cc-purchase-row>div{grid-column:1/-1}.cc-purchase-row>[data-label="Saldo por pagar"],.cc-purchase-row>[data-label="Cuota del corte"],.cc-purchase-row>[data-label="Cuotas"]{font-size:11px}.cc-purchase-row>[data-label="Saldo por pagar"]::before{content:"Saldo ";color:var(--muted);font-weight:400}.cc-purchase-row>[data-label="Cuota del corte"]::before{content:"Cuota ";color:var(--muted);font-weight:400}.cc-purchase-row>[data-label="Cuotas"]{grid-column:1/-1;color:var(--muted)}}
+@media(max-width:480px){.cc-overview{grid-template-columns:1fr}.cc-overview .dz-hero{grid-column:auto}.cc-card-head{align-items:flex-start}.cc-card-icon{width:37px;height:37px}.cc-cutoff{margin-left:auto;text-align:right}.cc-balance-row{font-size:12px}.cc-balance-row strong{font-size:20px}.cc-card-meta{display:grid;grid-template-columns:1fr 1fr}.cc-card-meta span:first-child{grid-column:1/-1}.cc-legend{gap:8px}.cc-entry-form{padding:15px}.cc-empty-country{align-items:flex-start;padding:17px}}
 .panel, html[data-theme="light"] .panel, .metric { background: var(--panel); border: 1px solid var(--line); box-shadow: none; }
 .input, .select, textarea { background: var(--panel2); border-color: var(--line2); }
 .input:focus, .select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -77,7 +137,7 @@ html[data-theme="light"] body[data-country] .button.ghost:hover { border-color: 
 .dz-dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 7px; vertical-align: 0; flex: 0 0 9px; }
 .dz-dot.is-inc { background: var(--inc); } .dz-dot.is-exp { background: var(--exp); } .dz-dot.is-snd { background: var(--snd); }
 .dz-dot.is-loan { background: repeating-linear-gradient(135deg, var(--loan) 0 2px, color-mix(in srgb, var(--loan) 45%, var(--bg)) 2px 4px); }
-.dz-dot.is-adj { background: var(--adj); }
+.dz-dot.is-adj { background: var(--adj); } .dz-dot.is-card { background: var(--card); }
 .dz-dot.is-open { background: var(--open); } .dz-dot.is-saldo { background: var(--saldo); }
 .dz-dot.is-gap { background: repeating-linear-gradient(135deg, var(--warn) 0 2px, transparent 2px 4px); border: 1px solid var(--warn); }
 .dz-kpis { display: grid; grid-template-columns: 1.5fr repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
@@ -109,7 +169,7 @@ html[data-theme="light"] body[data-country] .button.ghost:hover { border-color: 
 .dz-seg { height: 100%; border-radius: 6px; min-width: 3px; }
 .dz-seg.is-open { background: var(--open); } .dz-seg.is-saldo { background: var(--saldo); box-shadow: var(--glow); }
 .dz-seg.is-gap { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--warn) 70%, transparent) 0 4px, transparent 4px 7px); border: 1px solid var(--warn); }
-.dz-seg.is-inc { background: var(--inc); } .dz-seg.is-exp { background: var(--exp); } .dz-seg.is-snd { background: var(--snd); } .dz-seg.is-adj { background: var(--adj); }
+.dz-seg.is-inc { background: var(--inc); } .dz-seg.is-exp { background: var(--exp); } .dz-seg.is-snd { background: var(--snd); } .dz-seg.is-card { background: var(--card); } .dz-seg.is-adj { background: var(--adj); }
 .dz-seg.is-loan { background: repeating-linear-gradient(135deg, var(--loan) 0 4px, color-mix(in srgb, var(--loan) 40%, var(--bg)) 4px 7px); }
 .dz-flow-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .dz-legend-group { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
