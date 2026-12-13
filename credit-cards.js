@@ -26,7 +26,7 @@ function renderCreditCards(){
   if(state.country!=="CO")return `${pageHead("Tarjetas de crédito","Seguimiento de deuda y compras financiadas.")}<div class="panel cc-empty-country"><span class="cc-empty-icon"><i class="bi bi-credit-card" aria-hidden="true"></i></span><div><h3>Sin tarjetas registradas en China</h3><p>Este módulo muestra las tarjetas de Colombia. Los movimientos y saldos de China no cambian.</p></div></div>`;
   const statements=ccStatements().filter(x=>x.country==="CO"),latest=CREDIT_CARDS.map(card=>({card,snapshot:ccLatest(card.id)}));
   const cardsDebt=latest.reduce((sum,x)=>sum+ccNumber(x.snapshot?.outstandingBalance),0);
-  const tx=state.transactions.filter(x=>x.country==="CO"&&x.paymentMethod==="card"&&x.cardId&&x.type==="gasto");
+  const tx=state.transactions.filter(x=>x.country==="CO"&&x.paymentMethod==="card"&&x.cardId&&x.type==="gasto"&&!x.cardExpenseType);
   const purchases=tx.map(x=>{const card=ccCard(x.cardId);return {...x,cardName:card?.name||"Tarjeta",remaining:ccNumber(x.remainingAmount),installment:ccNumber(x.installmentNumber),installments:ccNumber(x.installmentCount),installmentDue:ccNumber(x.installmentDue),dueDate:x.installmentDue>0?(ccLatest(x.cardId)?.dueDate||""):""}});
   const currentCutoff=latest.map(x=>x.snapshot?.cutoffDate||"").filter(Boolean).sort().at(-1)||"";
   const dueRows=latest.filter(x=>x.snapshot?.dueDate).sort((a,b)=>a.snapshot.dueDate.localeCompare(b.snapshot.dueDate));
