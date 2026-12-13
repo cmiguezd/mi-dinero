@@ -7,10 +7,10 @@ const LOAN_SETTLED_FILTER_KEY = "mi-dinero-hide-settled-loans";
 const LAST_SYNC_KEY = "mi-dinero-last-successful-sync";
 const blankState = () => ({
   version: 3, country: "CN",
-  transactions: [], accounts: [], budgets: [], transfers: [], loans: [], recurrings: [], recurringChecks: {},
+  transactions: [], accounts: [], budgets: [], transfers: [], loans: [], recurrings: [], recurringChecks: {}, creditCardStatements: [],
   settings: { user: "Carlos", email: "Cuenta local", dataSource: "Este dispositivo" }
 });
-const STATE_COLLECTIONS=["transactions","accounts","budgets","transfers","loans","recurrings"];
+const STATE_COLLECTIONS=["transactions","accounts","budgets","transfers","loans","recurrings","creditCardStatements"];
 let state = loadState();
 let currentPage = "resumen";
 let colorTheme = localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
@@ -32,7 +32,7 @@ const meta = {
   CO:{name:"Colombia",currency:"COP",symbol:"$",locale:"es-CO"}
 };
 const fallbackCategories = ["Alimentación","Vivienda","Transporte","Servicios","Salud","Compras","Entretenimiento","Viajes","Educación","Comisión bancaria","Otros"];
-const pageNames={resumen:"Resumen",cuentas:"Cuentas",transacciones:"Transacciones",presupuestos:"Presupuestos",transferencias:"Transferencias",prestamos:"Préstamos",recurrentes:"Recurrentes",configuracion:"Configuración"};
+const pageNames={resumen:"Resumen",cuentas:"Cuentas",transacciones:"Transacciones",presupuestos:"Presupuestos",transferencias:"Transferencias",prestamos:"Préstamos",tarjetas:"Tarjetas",recurrentes:"Recurrentes",configuracion:"Configuración"};
 const mobilePrimaryActions={
   resumen:{kind:"transaction",label:"Nuevo movimiento"},
   cuentas:{kind:"account",label:"Nueva cuenta"},
@@ -42,6 +42,10 @@ const mobilePrimaryActions={
   transferencias:{kind:"transfer",label:"Nueva transferencia"},
   prestamos:{kind:"loan",label:"Nuevo préstamo"}
 };
+const CREDIT_CARDS=[
+  {id:"davivienda",name:"Davivienda",country:"CO",currency:"COP",initialLimit:6000000},
+  {id:"nu",name:"Nu",country:"CO",currency:"COP",initialLimit:10600000}
+];
 
 function normalizeStateData(data){
   const next={...blankState(),...(data&&typeof data==="object"?data:{})};
@@ -248,6 +252,9 @@ function isCarryForwardTransaction(x){
 }
 function transactionCashChange(x){
   const amount=Number(x.amount)||0;
+  if(x.type==="ajuste"&&x.cardAdvance)return Math.abs(amount);
+  if(x.paymentMethod==="card"&&x.cardId)return 0;
+  if(x.type==="pagoTarjeta")return -Math.abs(Number(x.cashEffect??amount)||0);
   if(["ingreso","cobro"].includes(x.type))return Math.abs(amount);
   if(x.type==="gasto")return -Math.abs(amount);
   if(x.type!=="ajuste"||isCarryForwardTransaction(x))return 0;
@@ -333,8 +340,8 @@ function balanceReconciliation(balance){
 }
 function expenseGroups(tx=dashboardTransactions()){
   const map={};
-  tx.filter(x=>x.type==="gasto").forEach(x=>{const k=x.category||"Sin categoría";map[k]=(map[k]||0)+Number(x.amount||0)});
-  return Object.entries(map).sort((a,b)=>b[1]-a[1]);
+  tx.filter(x=>x.type==="gasto"||(x.type==="cobro"&&x.cardRefund)).forEach(x=>{const k=x.category||"Sin categoría";map[k]=(map[k]||0)+(x.cardRefund?-1:1)*Number(x.amount||0)});
+  return Object.entries(map).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
 }
 function merchantGroups(tx=dashboardTransactions({ignoreMerchant:true})){
   const map=new Map();
@@ -358,7 +365,7 @@ function render(){
   $("#pageTitle").textContent=pageNames[currentPage];
   $$(".nav-item").forEach(x=>x.classList.toggle("active",x.dataset.page===currentPage));
   document.querySelectorAll("#countrySwitch button").forEach(x=>x.classList.toggle("active",x.dataset.country===state.country));
-  const views={resumen:renderDashboard,cuentas:renderAccounts,transacciones:renderTransactions,presupuestos:renderBudgets,transferencias:renderTransfers,prestamos:renderLoans,recurrentes:renderRecurrings,configuracion:renderSettings};
+  const views={resumen:renderDashboard,cuentas:renderAccounts,transacciones:renderTransactions,presupuestos:renderBudgets,transferencias:renderTransfers,prestamos:renderLoans,tarjetas:typeof renderCreditCards==="function"?renderCreditCards:()=>"",recurrentes:renderRecurrings,configuracion:renderSettings};
   $("#globalPeriodSlot").innerHTML=globalPeriodBar();
   const content=$("#content");
   try{content.innerHTML=views[currentPage]()}catch(error){
@@ -371,8 +378,8 @@ function render(){
   updateMobileNavigation();
 }
 function totals(tx=countryItems(state.transactions)){
-  const income=tx.filter(x=>["ingreso","cobro"].includes(x.type)).reduce((a,b)=>a+Number(b.amount),0);
-  const expense=tx.filter(x=>x.type==="gasto").reduce((a,b)=>a+Number(b.amount),0);
+  const income=tx.filter(x=>["ingreso","cobro"].includes(x.type)&&!x.cardRefund).reduce((a,b)=>a+Number(b.amount),0);
+  const expense=tx.filter(x=>x.type==="gasto").reduce((a,b)=>a+Number(b.amount),0)-tx.filter(x=>x.type==="cobro"&&x.cardRefund).reduce((a,b)=>a+Number(b.amount),0);
   return {income,expense,balance:income-expense,count:tx.length};
 }
 function renderDashboard(){
@@ -643,8 +650,8 @@ function flexibleBreakdown(groups,total){
   return `<div class="rank-list">${items.map(([c,v],i)=>`<div class="rank-item"><span class="rank-number">${i+1}</span><div><div class="rank-label"><strong>${escapeHtml(c)}</strong><span>${money(v)} · ${total?Math.round(v/total*100):0}%</span></div><div class="rank-track"><i style="width:${v/max*100}%"></i></div></div></div>`).join("")}</div>`;
 }
 function transactionTotalsHtml(tx){
-  const exp=tx.filter(x=>x.type==="gasto"),expSum=exp.reduce((a,x)=>a+(Number(x.amount)||0),0);
-  const incSum=tx.filter(x=>x.type==="ingreso"||x.type==="cobro").reduce((a,x)=>a+(Number(x.amount)||0),0);
+  const exp=tx.filter(x=>x.type==="gasto"),expSum=exp.reduce((a,x)=>a+(Number(x.amount)||0),0)-tx.filter(x=>x.type==="cobro"&&x.cardRefund).reduce((a,x)=>a+(Number(x.amount)||0),0);
+  const incSum=tx.filter(x=>(x.type==="ingreso"||x.type==="cobro")&&!x.cardRefund).reduce((a,x)=>a+(Number(x.amount)||0),0);
   return `<div><span>Movimientos</span><strong class="num">${tx.length}</strong></div><div><span><i class="dz-dot is-exp" aria-hidden="true"></i>Gastos</span><strong class="num">${money(expSum)}</strong></div><div><span><i class="dz-dot is-inc" aria-hidden="true"></i>Ingresos y reembolsos</span><strong class="num">${money(incSum)}</strong></div><div><span>Gasto promedio</span><strong class="num">${exp.length?money(expSum/exp.length):"—"}</strong></div>`;
 }
 function renderTransactions(){
@@ -653,7 +660,7 @@ function renderTransactions(){
   const categories=Object.keys(used).sort((a,b)=>used[b]-used[a]||a.localeCompare(b,"es"));
   const actions=`<div class="page-head-actions"><button class="button ghost" type="button" id="exportTransactions"><i class="bi bi-download" aria-hidden="true"></i>Exportar Excel</button><button class="button" data-add="transaction"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nuevo movimiento</button></div>`;
   return `${pageHead("Todos tus movimientos",`<span id="transactionCount">${tx.length}</span> registros de ${periodLabel()} en ${meta[state.country].name}.`,actions)}
-  <div class="filters transaction-filters"><input class="input" id="searchTx" placeholder="Buscar comercio, detalle o categoría" aria-label="Buscar transacciones"><select class="select" id="typeFilter" aria-label="Filtrar por tipo"><option value="">Todos los tipos</option><option value="gasto">Gastos</option><option value="ingreso">Ingresos</option><option value="cobro">Reembolsos</option><option value="ajuste">Ajustes</option></select><select class="select" id="categoryFilter" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option>${categories.map(category=>`<option value="${escapeAttr(category)}">${escapeHtml(category)} · ${used[category]}</option>`).join("")}</select></div>
+  <div class="filters transaction-filters"><input class="input" id="searchTx" placeholder="Buscar comercio, detalle o categoría" aria-label="Buscar transacciones"><select class="select" id="typeFilter" aria-label="Filtrar por tipo"><option value="">Todos los tipos</option><option value="gasto">Gastos</option><option value="ingreso">Ingresos</option><option value="cobro">Reembolsos</option><option value="ajuste">Ajustes</option><option value="pagoTarjeta">Pagos de tarjeta</option></select><select class="select" id="categoryFilter" aria-label="Filtrar por tipo"><option value="">Todas las categorías</option>${categories.map(category=>`<option value="${escapeAttr(category)}">${escapeHtml(category)} · ${used[category]}</option>`).join("")}</select></div>
   <div class="tx-totals" id="txTotals" aria-live="polite">${transactionTotalsHtml(tx)}</div>
   <div class="panel table-panel" id="txList">${tx.length?transactionRows(tx,{grouped:true}):empty("Aún no hay transacciones","Registra un gasto, ingreso, cobro o ajuste.")}</div>`;
 }
@@ -665,14 +672,15 @@ function loanPaymentLinkedToTransaction(transaction){
 }
 function transactionRows(tx,{grouped=false}={}){let lastDay="";return `<div class="transaction-list">${tx.map(x=>{
   let dayHead="";
-  if(grouped&&x.date!==lastDay){lastDay=x.date;const dayTx=tx.filter(t=>t.date===x.date),net=dayTx.reduce((a,t)=>a+(t.type==="gasto"?-Number(t.amount||0):t.type==="ajuste"?0:Number(t.amount||0)),0),label=new Intl.DateTimeFormat("es",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"}).format(new Date(`${x.date}T12:00:00Z`));dayHead=`<div class="tx-day" data-day="${escapeAttr(x.date)}"><span>${escapeHtml(label.charAt(0).toUpperCase()+label.slice(1))}</span><span class="num">${net?signedMoney(net):""}</span></div>`}
+  if(grouped&&x.date!==lastDay){lastDay=x.date;const dayTx=tx.filter(t=>t.date===x.date),net=dayTx.reduce((a,t)=>a+(["gasto","pagoTarjeta"].includes(t.type)?-Number(t.amount||0):t.type==="ajuste"?0:Number(t.amount||0)),0),label=new Intl.DateTimeFormat("es",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"}).format(new Date(`${x.date}T12:00:00Z`));dayHead=`<div class="tx-day" data-day="${escapeAttr(x.date)}"><span>${escapeHtml(label.charAt(0).toUpperCase()+label.slice(1))}</span><span class="num">${net?signedMoney(net):""}</span></div>`}
   const linkedPayment=loanPaymentLinkedToTransaction(x);
   const actions=linkedPayment
     ?`<div class="row-actions"><button data-edit-loan-payment="${linkedPayment.payment.id}" data-loan-id="${linkedPayment.loan.id}" title="Editar abono vinculado" aria-label="Editar abono vinculado"><i class="bi bi-pencil-square" aria-hidden="true"></i></button><button data-delete-loan-payment="${linkedPayment.payment.id}" data-loan-id="${linkedPayment.loan.id}" title="Eliminar abono vinculado" aria-label="Eliminar abono vinculado"><i class="bi bi-trash3" aria-hidden="true"></i></button></div>`
     :`<div class="row-actions"><button data-edit="transaction" data-id="${x.id}" title="Editar"><i class="bi bi-pencil-square" aria-hidden="true"></i></button><button data-delete="transaction" data-id="${x.id}" title="Eliminar"><i class="bi bi-trash3" aria-hidden="true"></i></button></div>`;
-  return `${dayHead}<div class="transaction-row" data-transaction-id="${x.id}" data-search="${escapeAttr(`${x.description||""} ${x.detail||""} ${x.category||""} ${x.type||""}`.toLocaleLowerCase("es"))}" data-type="${escapeAttr(x.type||"")}" data-category="${escapeAttr(x.category||"Sin categoría")}" data-date="${escapeAttr(x.date||"")}"><div class="tx-icon is-${escapeAttr(x.type||"")}"><i class="bi ${x.type==="gasto"?"bi-arrow-down":x.type==="ajuste"?"bi-sliders":"bi-arrow-up"}" aria-hidden="true"></i></div><div><strong>${escapeHtml(x.description)}</strong><small>${x.detail?`${escapeHtml(x.detail)} · `:""}${escapeHtml(x.category)}${grouped?"":` · ${dateLabel(x.date)}`}</small></div><span class="amount ${x.type}">${x.type==="gasto"?"−":x.type==="ajuste"?"":"+"}${money(x.amount,x.country)}</span>${actions}</div>`;
+  const paymentLabel=x.paymentMethod==="card"?`Tarjeta · ${CREDIT_CARDS.find(c=>c.id===x.cardId)?.name||"crédito"}`:x.type==="pagoTarjeta"?`Pago de tarjeta · efectivo`:x.type==="gasto"?"Efectivo / cuenta bancaria":"";
+  return `${dayHead}<div class="transaction-row" data-transaction-id="${x.id}" data-search="${escapeAttr(`${x.description||""} ${x.detail||""} ${x.category||""} ${x.type||""} ${paymentLabel}`.toLocaleLowerCase("es"))}" data-type="${escapeAttr(x.type||"")}" data-category="${escapeAttr(x.category||"Sin categoría")}" data-date="${escapeAttr(x.date||"")}"><div class="tx-icon is-${escapeAttr(x.type||"")}"><i class="bi ${["gasto","pagoTarjeta"].includes(x.type)?"bi-arrow-down":x.type==="ajuste"?"bi-sliders":"bi-arrow-up"}" aria-hidden="true"></i></div><div><strong>${escapeHtml(x.description)}</strong><small>${paymentLabel?`${paymentLabel} · `:""}${x.detail?`${escapeHtml(x.detail)} · `:""}${escapeHtml(x.category)}${grouped?"":` · ${dateLabel(x.date)}`}</small></div><span class="amount ${x.type}">${["gasto","pagoTarjeta"].includes(x.type)?"−":x.type==="ajuste"?"":"+"}${money(x.amount,x.country)}</span>${actions}</div>`;
 }).join("")}</div>`}
-function spentByCategory(category){return dashboardTransactions({ignoreCategory:true}).filter(x=>x.type==="gasto"&&x.category===category).reduce((a,b)=>a+Number(b.amount),0)}
+function spentByCategory(category){const tx=dashboardTransactions({ignoreCategory:true}).filter(x=>x.category===category);return tx.filter(x=>x.type==="gasto").reduce((a,b)=>a+Number(b.amount),0)-tx.filter(x=>x.type==="cobro"&&x.cardRefund).reduce((a,b)=>a+Number(b.amount),0)}
 function renderBudgets(){
   const allBudgets=countryItems(state.budgets),items=allBudgets.filter(x=>Number(x.amount)>0),unset=allBudgets.filter(x=>!(Number(x.amount)>0)),pace=budgetPace(),months=dashboardMonth==="all"?12:1;
   const spentAll=items.reduce((s,x)=>s+spentByCategory(x.category),0),limitAll=items.reduce((s,x)=>s+(Number(x.amount)||0)*months,0);
@@ -834,6 +842,7 @@ function openMerchantMigrationReview(){
 }
 function bindPage(){
   bindChartTips($("#content"));
+  if(currentPage==="tarjetas")bindCreditCards();
   if(currentPage==="configuracion")renderSyncDevices();
   if($("#enableScriptMode"))$("#enableScriptMode").onclick=()=>{const url=$("#scriptUrlInput").value.trim();if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)){toast("Pega la URL completa que termina en /exec");return}let saved={};try{saved=JSON.parse(localStorage.getItem("mi-dinero-cloud-config")||"{}")}catch{}localStorage.setItem("mi-dinero-cloud-config",JSON.stringify({...saved,scriptUrl:url}));toast("Activado; recargando…");setTimeout(()=>location.reload(),600)};
   if($("#leaveScriptMode"))$("#leaveScriptMode").onclick=()=>{const n=window.MiDineroCloud?.pendingCount?.()||0;if(n){toast(`Espera a que se envíen ${n} cambios pendientes`);return}if(!window.confirm("¿Volver al inicio de sesión con Google cada hora? Este dispositivo dejará de usar el Apps Script."))return;let saved={};try{saved=JSON.parse(localStorage.getItem("mi-dinero-cloud-config")||"{}")}catch{}delete saved.scriptUrl;localStorage.setItem("mi-dinero-cloud-config",JSON.stringify(saved));location.reload()};
@@ -1118,6 +1127,14 @@ $("#recordForm").onsubmit=async e=>{
     if(!data.description){toast("Escribe el comercio o persona");return}
     if(!data.category){toast("Elige una categoría");return}
     if(!availableCategories().some(x=>x===data.category)){categoryRegistry().push(data.category);categoryRegistry().sort((a,b)=>a.localeCompare(b,"es"))}
+    const method=String(data.paymentMethod||"cash");
+    if(data.type==="pagoTarjeta"&&form.dataset.country==="CO"){
+      if(!ccCard(data.cardId)){toast("Elige la tarjeta abonada");return}
+      data.paymentMethod="cash";data.cashEffect=-Math.abs(Number(data.amount)||0);data.affectsCash=true;
+    }else if(data.type==="gasto"&&method.startsWith("card:")&&form.dataset.country==="CO"){
+      const cardId=method.slice(5);if(!ccCard(cardId)){toast("Elige una tarjeta válida");return}
+      data.paymentMethod="card";data.cardId=cardId;data.cashEffect=undefined;data.affectsCash=false;
+    }else{data.paymentMethod="cash";data.cardId=undefined;data.cashEffect=data.type==="ajuste"?data.cashEffect:undefined;data.affectsCash=true;if(data.type!=="cobro")data.cardRefund=false}
   }
   if(kind==="recurring"){
     data.merchant=String(data.merchant||"").trim().replace(/\s+/g," ");

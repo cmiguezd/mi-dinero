@@ -134,13 +134,15 @@ function periodMonths() {
 }
 function monthFlow(monthsList, country = state.country) {
   const set = new Set(monthsList);
-  const f = { income: 0, received: 0, loanIn: 0, adjustIn: 0, expense: 0, sent: 0, loanOut: 0, adjustOut: 0, sentCount: 0, receivedCount: 0 };
+  const f = { income: 0, received: 0, loanIn: 0, adjustIn: 0, expense: 0, sent: 0, loanOut: 0, cardPayments: 0, adjustOut: 0, sentCount: 0, receivedCount: 0 };
   state.transactions.forEach(x => {
     if (x.country !== country || !x.date || !set.has(x.date.slice(0, 7)) || isCarryForwardTransaction(x)) return;
     const amount = Number(x.amount) || 0;
     if (isLoanTransaction(x)) { const v = transactionCashChange(x); if (v >= 0) f.loanIn += v; else f.loanOut -= v; return; }
-    if (x.type === "ingreso" || x.type === "cobro") f.income += amount;
+    if (x.type === "pagoTarjeta") { f.cardPayments += Math.abs(transactionCashChange(x)); return; }
+    if ((x.type === "ingreso" || x.type === "cobro")&&!x.cardRefund) f.income += amount;
     else if (x.type === "gasto") f.expense += amount;
+    else if (x.type === "cobro"&&x.cardRefund) f.expense -= amount;
     else if (x.type === "ajuste") { const v = transactionCashChange(x); if (v >= 0) f.adjustIn += v; else f.adjustOut -= v; }
   });
   state.transfers.forEach(x => {
@@ -149,7 +151,7 @@ function monthFlow(monthsList, country = state.country) {
     if (x.to === country && rd && set.has(rd.slice(0, 7))) { f.received += Number(x.received) || 0; f.receivedCount++; }
   });
   f.totalIn = f.income + f.received + f.loanIn + f.adjustIn;
-  f.totalOut = f.expense + f.sent + f.loanOut + f.adjustOut;
+  f.totalOut = f.expense + f.sent + f.loanOut + f.cardPayments + f.adjustOut;
   f.net = f.totalIn - f.totalOut;
   return f;
 }
@@ -257,7 +259,7 @@ function flowCard(flow, balance) {
   const closing = balance?.closing ?? null;
   const tol = state.country === "CO" ? 1 : 0.01;
   const ins = [["inc", "Ingresos", flow.income, "sin préstamos"], ["snd", `Recibido de ${meta[other].name}`, flow.received, "transferencias"], ["loan", "Préstamos recibidos", flow.loanIn, "no es ingreso"], ["adj", "Ajustes", flow.adjustIn, "correcciones"]].filter(x => x[2] > 0);
-  const outs = [["exp", "Gastos", flow.expense, "consumo"], ["snd", `Envíos a ${meta[other].name}`, flow.sent, "no es gasto"], ["loan", "Préstamos", flow.loanOut, "abonos a capital"], ["adj", "Ajustes", flow.adjustOut, "correcciones"]].filter(x => x[2] > 0);
+  const outs = [["exp", "Gastos", flow.expense, "consumo"], ["snd", `Envíos a ${meta[other].name}`, flow.sent, "no es gasto"], ["loan", "Préstamos", flow.loanOut, "abonos a capital"], ["card", "Abonos a tarjetas", flow.cardPayments, "reduce efectivo y deuda"], ["adj", "Ajustes", flow.adjustOut, "correcciones"]].filter(x => x[2] > 0);
   if (!ins.length && !outs.length && opening === null) return `<article class="dz-panel"><div class="dz-head"><div><h3>Flujo del periodo</h3><p>Lo que entró frente a lo que salió</p></div></div>${empty("Sin movimientos", "No hay entradas ni salidas en este periodo.")}</article>`;
   const hasBalance = opening !== null && closing !== null;
   const top = hasBalance ? [["open", dashboardMonth === "all" ? "Saldo al iniciar el año" : "Saldo del mes anterior", opening, "ya lo tenías"], ...ins] : ins;
@@ -462,7 +464,7 @@ function bindChartTips(root = document) {
 }
 
 /* ---------- Formulario de movimiento ---------- */
-const TX_TYPES = [["gasto", "Gasto", "exp"], ["ingreso", "Ingreso", "inc"], ["cobro", "Reembolso", "inc"], ["ajuste", "Ajuste", "adj"]];
+const TX_TYPES = [["gasto", "Gasto", "exp"], ["ingreso", "Ingreso", "inc"], ["cobro", "Reembolso", "inc"], ["pagoTarjeta", "Pago de tarjeta", "card"], ["ajuste", "Ajuste", "adj"]];
 function txCategoryChips(type, selected, showAll) {
   const country = state.country;
   const ranked = rankedCategories(country, type);
@@ -476,7 +478,7 @@ function transactionFormHtml(item) {
   const country = item?.country || state.country, m = currencyMeta(country);
   const type = item?.type || "gasto";
   const merchants = topMerchants(country);
-  const selectedCat = item?.category || (item?.recurringId ? "" : rankedCategories(country, type)[0]?.name || "");
+  const selectedCat = item?.category || (item?.recurringId ? "" : type === "pagoTarjeta" ? "Bancos" : rankedCategories(country, type)[0]?.name || "");
   return `<input type="hidden" name="__country" value="${country}">
   <div class="tx-form">
     <div class="field full"><span class="tx-label">Tipo</span><div class="tx-types" role="radiogroup" aria-label="Tipo de movimiento">${TX_TYPES.map(([v, l, k]) => `<label class="tx-type"><input type="radio" name="type" value="${v}" ${v === type ? "checked" : ""}><span>${dot(k)}${l}</span></label>`).join("")}</div></div>
@@ -486,6 +488,7 @@ function transactionFormHtml(item) {
     <div class="field full"><label for="txDetail">Qué compraste <span class="tx-optional">· opcional</span></label><input class="input" id="txDetail" name="detail" maxlength="120" value="${escapeAttr(item?.detail || "")}" placeholder="Ej. mercado de la semana" autocomplete="off"></div>
     <div class="field full"><span class="tx-label" data-cat-hint>Categoría · las 5 que más usas en ${m.name}</span><div class="tx-cats" data-tx-cats>${txCategoryChips(type, selectedCat, false)}</div>
       <div class="tx-newcat hidden" data-newcat><input class="input" data-newcat-input maxlength="60" placeholder="Crear categoría nueva" autocomplete="off"><button type="button" class="button ghost" data-newcat-add>Crear</button></div></div>
+  ${country==="CO"?`<div class="field full" data-tx-payment><label for="txPaymentMethod">Medio de pago</label><select class="select" id="txPaymentMethod" name="paymentMethod"><option value="cash" ${item?.paymentMethod!=="card"?"selected":""}>Efectivo o cuenta bancaria</option>${CREDIT_CARDS.map(card=>`<option value="card:${card.id}" ${item?.paymentMethod==="card"&&item?.cardId===card.id?"selected":""}>Tarjeta de crédito · ${escapeHtml(card.name)}</option>`).join("")}</select><small class="tx-help" data-payment-help>${type==="pagoTarjeta"?"El abono sale del efectivo y reduce la deuda de la tarjeta.":"Las compras con tarjeta se registran como gasto, pero no reducen el saldo de efectivo."}</small></div><div class="field full ${type==="pagoTarjeta"?"":"hidden"}" data-tx-card><label for="txCardId">Tarjeta abonada</label><select class="select" id="txCardId" name="cardId">${CREDIT_CARDS.map(card=>`<option value="${card.id}" ${item?.cardId===card.id?"selected":""}>${escapeHtml(card.name)}</option>`).join("")}</select></div>`:""}
     <div class="field full"><label for="txDate">Fecha</label><div class="tx-dates"><button type="button" class="tx-pill" data-date-pick="0">Hoy</button><button type="button" class="tx-pill" data-date-pick="-1">Ayer</button><input class="input" id="txDate" name="date" type="date" value="${escapeAttr(item?.date || today())}" required></div><small class="tx-help">Si fue otro día, elige la fecha: esa es la que cuenta para el cierre del mes.</small></div>
   </div>`;
 }
@@ -501,7 +504,7 @@ function bindTransactionForm(form) {
     hint.textContent = showAll ? "Categoría · todas, de más a menos usada" : `Categoría · las 5 que más usas en ${meta[country].name}`;
     newBox.classList.toggle("hidden", !showAll);
   };
-  form.addEventListener("change", e => { if (e.target.name === "type") { showAll = false; redraw(rankedCategories(country, currentType())[0]?.name || ""); } });
+  form.addEventListener("change", e => { if (e.target.name === "type") { showAll = false; redraw(currentType()==="pagoTarjeta"?"Bancos":rankedCategories(country, currentType())[0]?.name || ""); const payment=form.querySelector("[data-tx-payment]"),card=form.querySelector("[data-tx-card]"),method=form.querySelector("#txPaymentMethod"),paid=currentType()==="pagoTarjeta";if(payment)payment.classList.toggle("hidden",country!=="CO"||!(paid||currentType()==="gasto"));if(card){card.classList.toggle("hidden",!paid);if(paid)method.value="cash"}if(method){[...method.options].forEach(option=>{if(option.value.startsWith("card:"))option.disabled=paid});if(paid)method.value="cash";const help=payment?.querySelector("[data-payment-help]");if(help)help.textContent=paid?"El abono sale del efectivo y reduce la deuda de la tarjeta.":"Las compras con tarjeta se registran como gasto, pero no reducen el saldo de efectivo."}} });
   form.addEventListener("click", e => {
     const more = e.target.closest("[data-cat-more]");
     if (more) { showAll = more.dataset.catMore === "more"; redraw(); return; }
