@@ -399,3 +399,16 @@ html[data-theme="light"] .dz-line-path { filter: none; }
 
 .cc-overdue { color: var(--warn) !important; }
 .cc-overdue strong { color: var(--warn) !important; }
+.cc-kpi-help { display:block; color:var(--faint); font-size:11px; line-height:1.45; }
+.cc-chart-note { margin:0 0 12px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--panel2); color:var(--muted); font-size:12px; line-height:1.5; }
+.cc-trend-chart circle { cursor:help; }
+.cc-upcoming-panel { margin-top:15px; }
+.cc-help { display:grid; place-items:center; flex:none; width:24px; height:24px; border:1px solid var(--line2); border-radius:50%; color:var(--muted); font-size:13px; font-weight:700; cursor:help; }
+.cc-upcoming-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 18px; }
+.cc-upcoming-row { display:flex; justify-content:space-between; align-items:center; gap:12px; min-width:0; padding:11px 0; border-bottom:1px solid var(--line); }
+.cc-upcoming-row>span { min-width:0; }
+.cc-upcoming-row strong,.cc-upcoming-row small { display:block; }
+.cc-upcoming-row strong { overflow-wrap:anywhere; font-size:13px; }
+.cc-upcoming-row small { margin-top:3px; color:var(--muted); font-size:11px; }
+.cc-upcoming-row>strong { flex:none; color:var(--exp-ink); }
+@media(max-width:700px){.cc-upcoming-list{grid-template-columns:minmax(0,1fr)}}
