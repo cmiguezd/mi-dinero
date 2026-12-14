@@ -142,7 +142,7 @@ function monthFlow(monthsList, country = state.country) {
     if (x.type === "pagoTarjeta") { f.cardPayments += Math.abs(transactionCashChange(x)); return; }
     if ((x.type === "ingreso" || x.type === "cobro")&&!x.cardRefund) f.income += amount;
     else if (x.type === "gasto") { f.expense += amount; if (isCardPurchase(x)) f.cardExpense += amount; else f.cashExpense += amount; }
-    else if (x.type === "cobro"&&x.cardRefund) f.expense -= amount;
+    else if (x.type === "cobro"&&x.cardRefund) { f.expense -= amount; f.cashExpense -= amount; }
     else if (x.type === "ajuste") { const v = transactionCashChange(x); if (v >= 0) f.adjustIn += v; else f.adjustOut -= v; }
   });
   state.transfers.forEach(x => {
