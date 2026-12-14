@@ -134,15 +134,15 @@ function periodMonths() {
 }
 function monthFlow(monthsList, country = state.country) {
   const set = new Set(monthsList);
-  const f = { income: 0, received: 0, loanIn: 0, adjustIn: 0, expense: 0, sent: 0, loanOut: 0, cardPayments: 0, adjustOut: 0, sentCount: 0, receivedCount: 0 };
+  const f = { income: 0, received: 0, loanIn: 0, adjustIn: 0, expense: 0, cashExpense: 0, cardExpense: 0, sent: 0, loanOut: 0, cardPayments: 0, adjustOut: 0, sentCount: 0, receivedCount: 0 };
   state.transactions.forEach(x => {
     if (x.country !== country || !x.date || !set.has(x.date.slice(0, 7)) || isCarryForwardTransaction(x)) return;
     const amount = Number(x.amount) || 0;
     if (isLoanTransaction(x)) { const v = transactionCashChange(x); if (v >= 0) f.loanIn += v; else f.loanOut -= v; return; }
     if (x.type === "pagoTarjeta") { f.cardPayments += Math.abs(transactionCashChange(x)); return; }
     if ((x.type === "ingreso" || x.type === "cobro")&&!x.cardRefund) f.income += amount;
-    else if (x.type === "gasto") f.expense += amount;
-    else if (x.type === "cobro"&&x.cardRefund) f.expense -= amount;
+    else if (x.type === "gasto") { f.expense += amount; if (isCardPurchase(x)) f.cardExpense += amount; else f.cashExpense += amount; }
+    else if (x.type === "cobro"&&x.cardRefund) { f.expense -= amount; f.cashExpense -= amount; }
     else if (x.type === "ajuste") { const v = transactionCashChange(x); if (v >= 0) f.adjustIn += v; else f.adjustOut -= v; }
   });
   state.transfers.forEach(x => {
@@ -151,7 +151,7 @@ function monthFlow(monthsList, country = state.country) {
     if (x.to === country && rd && set.has(rd.slice(0, 7))) { f.received += Number(x.received) || 0; f.receivedCount++; }
   });
   f.totalIn = f.income + f.received + f.loanIn + f.adjustIn;
-  f.totalOut = f.expense + f.sent + f.loanOut + f.cardPayments + f.adjustOut;
+  f.totalOut = f.cashExpense + f.sent + f.loanOut + f.cardPayments + f.adjustOut;
   f.net = f.totalIn - f.totalOut;
   return f;
 }
@@ -259,7 +259,8 @@ function flowCard(flow, balance) {
   const closing = balance?.closing ?? null;
   const tol = state.country === "CO" ? 1 : 0.01;
   const ins = [["inc", "Ingresos", flow.income, "sin préstamos"], ["snd", `Recibido de ${meta[other].name}`, flow.received, "transferencias"], ["loan", "Préstamos recibidos", flow.loanIn, "no es ingreso"], ["adj", "Ajustes", flow.adjustIn, "correcciones"]].filter(x => x[2] > 0);
-  const outs = [["exp", "Gastos", flow.expense, "consumo"], ["snd", `Envíos a ${meta[other].name}`, flow.sent, "no es gasto"], ["loan", "Préstamos", flow.loanOut, "abonos a capital"], ["card", "Abonos a tarjetas", flow.cardPayments, "reduce efectivo y deuda"], ["adj", "Ajustes", flow.adjustOut, "correcciones"]].filter(x => x[2] > 0);
+  const outs = [["exp", "Gastos en efectivo", flow.cashExpense, "sin compras con tarjeta"], ["snd", `Envíos a ${meta[other].name}`, flow.sent, "no es gasto"], ["loan", "Préstamos", flow.loanOut, "abonos a capital"], ["card", "Abonos a tarjetas", flow.cardPayments, "reduce efectivo y deuda"], ["adj", "Ajustes", flow.adjustOut, "correcciones"]].filter(x => x[2] > 0);
+  const cardNote = flow.cardExpense > 0 ? `<p class="dz-sub">Las compras con tarjeta (${money(flow.cardExpense)}) cuentan como gasto, pero no reducen el efectivo.</p>` : "";
   if (!ins.length && !outs.length && opening === null) return `<article class="dz-panel"><div class="dz-head"><div><h3>Flujo del periodo</h3><p>Lo que entró frente a lo que salió</p></div></div>${empty("Sin movimientos", "No hay entradas ni salidas en este periodo.")}</article>`;
   const hasBalance = opening !== null && closing !== null;
   const top = hasBalance ? [["open", dashboardMonth === "all" ? "Saldo al iniciar el año" : "Saldo del mes anterior", opening, "ya lo tenías"], ...ins] : ins;
@@ -286,7 +287,7 @@ function flowCard(flow, balance) {
   const legend = list => list.map(([k, l, v, note]) => `<div><span>${dot(k)}${escapeHtml(l)}</span><strong class="num">${money(v)}</strong><small>${note}</small></div>`).join("");
   return `<article class="dz-panel">
     <div class="dz-head"><div><h3>Flujo del periodo</h3><p>De dónde partiste, qué entró, qué salió y con cuánto cierras</p></div><div class="dz-net"><span>${hasBalance ? "Cambio del saldo" : "Resultado"}</span><strong class="num ${flow.net < 0 ? "is-neg" : ""}">${signedMoney(flow.net)}</strong></div></div>
-    ${equation}
+    ${equation}${cardNote}
     <div class="dz-flow">
       <div class="dz-flow-line"><span class="dz-flow-label">${hasBalance ? "Tenías + entró" : "Entró"}</span><div class="dz-flow-bar">${seg(top)}</div><strong class="num">${money(topTotal)}</strong></div>
       <div class="dz-flow-line"><span class="dz-flow-label">${hasBalance ? "Salió + te quedó" : "Salió"}</span><div class="dz-flow-bar">${seg(bottom)}</div><strong class="num">${money(bottomTotal)}</strong></div>
@@ -374,17 +375,18 @@ function monthlyCard() {
   const stack = (parts) => parts.filter(p => p[1] > 0).map(([k, v]) => `<i class="is-${k}" style="height:${(v / max * 100).toFixed(2)}%"></i>`).join("");
   const detail = (f) => {
     const ins = [["Ingresos", f.income], [`Recibido de ${meta[other].name}`, f.received], ["Préstamos recibidos", f.loanIn], ["Ajustes", f.adjustIn]].filter(x => x[1] > 0).map(([l, v]) => `${l} ${money(v)}`).join(", ");
-    const outs = [["Gastos", f.expense], [`Envíos a ${meta[other].name}`, f.sent], ["Abonos a préstamos", f.loanOut], ["Ajustes", f.adjustOut]].filter(x => x[1] > 0).map(([l, v]) => `${l} ${money(v)}`).join(", ");
-    return `Entró ${money(f.totalIn)}${ins ? ` (${ins})` : ""} · Salió ${money(f.totalOut)}${outs ? ` (${outs})` : ""} · Tu saldo cambió ${signedMoney(f.net)}`;
+    const outs = [["Gastos en efectivo", f.cashExpense], [`Envíos a ${meta[other].name}`, f.sent], ["Abonos a préstamos", f.loanOut], ["Abonos a tarjetas", f.cardPayments], ["Ajustes", f.adjustOut]].filter(x => x[1] > 0).map(([l, v]) => `${l} ${money(v)}`).join(", ");
+    const cardNote = f.cardExpense > 0 ? ` · Compras con tarjeta ${money(f.cardExpense)} (no salen de efectivo)` : "";
+    return `Entró ${money(f.totalIn)}${ins ? ` (${ins})` : ""} · Salió ${money(f.totalOut)}${outs ? ` (${outs})` : ""}${cardNote} · Tu saldo cambió ${signedMoney(f.net)}`;
   };
   return `<article class="dz-panel">
-    <div class="dz-head"><div><h3>Entradas y salidas por mes</h3><p>${dashboardYear} · barra izquierda: lo que entró · derecha: lo que salió · arriba, cuánto cambió tu saldo</p></div><div class="dz-legend"><span>${dot("inc")}Ingresos</span><span>${dot("exp")}Gastos</span><span>${dot("snd")}Transferencias</span><span>${dot("loan")}Préstamos</span></div></div>
+    <div class="dz-head"><div><h3>Entradas y salidas por mes</h3><p>${dashboardYear} · barra izquierda: lo que entró · derecha: lo que salió · arriba, cuánto cambió tu saldo</p></div><div class="dz-legend"><span>${dot("inc")}Ingresos</span><span>${dot("exp")}Gastos en efectivo</span><span>${dot("snd")}Transferencias</span><span>${dot("loan")}Préstamos</span><span>${dot("card")}Abonos a tarjetas</span></div></div>
     <div class="dz-months-wrap"><div class="dz-yaxis is-bars">${ticks.map(v => `<span>${compactMoney(v)}</span>`).join("")}</div>
     <div class="dz-months">${rows.map(r => {
       const f = r.f, none = !f.totalIn && !f.totalOut, sel = dashboardMonth === r.m;
       return `<button type="button" class="dz-month ${sel ? "is-selected" : ""}" data-month-filter="${r.m}" ${tip(`${r.label} ${dashboardYear}`, none ? "Sin datos" : detail(f))} aria-label="${escapeAttr(none ? `${r.label}: sin datos` : `${r.label}: ${detail(f)}`)}">
         <span class="dz-month-net num ${f.net < 0 ? "is-neg" : ""}">${none ? "" : compactMoney(f.net).replace(/^(?!−)/, "+")}</span>
-        <span class="dz-month-bars"><span class="dz-stack">${stack([["inc", f.income], ["snd", f.received], ["loan", f.loanIn], ["adj", f.adjustIn]])}</span><span class="dz-stack">${stack([["exp", f.expense], ["snd", f.sent], ["loan", f.loanOut], ["adj", f.adjustOut]])}</span></span>
+        <span class="dz-month-bars"><span class="dz-stack">${stack([["inc", f.income], ["snd", f.received], ["loan", f.loanIn], ["adj", f.adjustIn]])}</span><span class="dz-stack">${stack([["exp", f.cashExpense], ["snd", f.sent], ["loan", f.loanOut], ["card", f.cardPayments], ["adj", f.adjustOut]])}</span></span>
         <span class="dz-month-label">${r.label}</span>
       </button>`;
     }).join("")}</div></div>

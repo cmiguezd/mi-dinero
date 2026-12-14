@@ -250,10 +250,13 @@ function isCarryForwardTransaction(x){
   const text=`${x.category||""} ${x.description||""}`;
   return /(mes anterior|saldo inicial|nuevo mes|saldo trasladado)/i.test(text);
 }
+function isCardPurchase(x){
+  return x.type==="gasto"&&x.paymentMethod==="card"&&Boolean(x.cardId);
+}
 function transactionCashChange(x){
   const amount=Number(x.amount)||0;
   if(x.type==="ajuste"&&x.cardAdvance)return Math.abs(amount);
-  if(x.paymentMethod==="card"&&x.cardId)return 0;
+  if(isCardPurchase(x))return 0;
   if(x.type==="pagoTarjeta")return -Math.abs(Number(x.cashEffect??amount)||0);
   if(["ingreso","cobro"].includes(x.type))return Math.abs(amount);
   if(x.type==="gasto")return -Math.abs(amount);
@@ -291,7 +294,16 @@ function calculateMonthlyBalance(year,month,country,periodTx){
   const ym=`${year}-${month}`;
   const operatingTx=periodTx.filter(x=>!isLoanTransaction(x));
   const periodTotals=totals(operatingTx);
-  const directFlow=periodTotals.income-periodTotals.expense;
+  const directFlow=operatingTx
+    .filter(x=>x.type!=="ajuste")
+    .reduce((sum,x)=>sum+transactionCashChange(x),0);
+  const cashExpense=operatingTx
+    .filter(x=>x.type==="gasto"&&!isCardPurchase(x))
+    .reduce((sum,x)=>sum+(Number(x.amount)||0),0)
+    -operatingTx.filter(x=>x.type==="cobro"&&x.cardRefund).reduce((sum,x)=>sum+(Number(x.amount)||0),0);
+  const cardExpense=operatingTx
+    .filter(isCardPurchase)
+    .reduce((sum,x)=>sum+(Number(x.amount)||0),0);
   const loanTx=periodTx.filter(isLoanTransaction);
   const loanFlow=loanTx.reduce((sum,x)=>sum+transactionCashChange(x),0);
   const adjustmentFlow=periodTx
@@ -312,7 +324,7 @@ function calculateMonthlyBalance(year,month,country,periodTx){
     :calculatedOther;
   return {
     opening,closing,loanFlow,transferAndAdjustments,
-    income:periodTotals.income,expense:periodTotals.expense,
+    income:periodTotals.income,expense:periodTotals.expense,cashExpense,cardExpense,
     loanCount:loanTx.length,verified:recordedClosing!==null,nextLabel:next.label
   };
 }
@@ -332,7 +344,8 @@ function balanceReconciliation(balance){
   const income=item("Ingresos del mes",`+${money(balance.income)}`,"Ingresos reales, sin préstamos","in");
   const loans=item("Préstamos y deudas",signedMoney(balance.loanFlow),balance.loanCount?"Entradas y pagos de capital del mes":"Sin movimientos de deuda",balance.loanFlow<0?"out":balance.loanFlow>0?"in":"");
   const transfers=item("Transferencias y ajustes",signedMoney(balance.transferAndAdjustments),"Movimientos de caja fuera de ingresos y gastos",balance.transferAndAdjustments<0?"out":balance.transferAndAdjustments>0?"in":"");
-  const expenses=item("Gastos del mes",`−${money(balance.expense)}`,"Consumo y gastos reales","out");
+  const expenseDetail=balance.cardExpense>0?`Compras con tarjeta ${money(balance.cardExpense)} no reducen el efectivo` : "Las compras con tarjeta no reducen el efectivo";
+  const expenses=item("Gastos en efectivo",`−${money(balance.cashExpense)}`,expenseDetail,"out");
   const closing=balance.closing===null
     ?item("Saldo final","No disponible","Falta un saldo de apertura o cierre")
     :item(balance.verified?"Saldo final":"Saldo final estimado",money(balance.closing),balance.verified?`Conciliado con ${balance.nextLabel}`:"Resultado de las cinco tarjetas anteriores",balance.closing<0?"out":"in");
