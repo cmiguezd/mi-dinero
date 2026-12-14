@@ -255,7 +255,6 @@ function isCardPurchase(x){
 }
 function transactionCashChange(x){
   const amount=Number(x.amount)||0;
-  if(x.cardRefund)return 0;
   if(x.type==="ajuste"&&x.cardAdvance)return Math.abs(amount);
   if(isCardPurchase(x))return 0;
   if(x.type==="pagoTarjeta")return -Math.abs(Number(x.cashEffect??amount)||0);
@@ -300,7 +299,8 @@ function calculateMonthlyBalance(year,month,country,periodTx){
     .reduce((sum,x)=>sum+transactionCashChange(x),0);
   const cashExpense=operatingTx
     .filter(x=>x.type==="gasto"&&!isCardPurchase(x))
-    .reduce((sum,x)=>sum+(Number(x.amount)||0),0);
+    .reduce((sum,x)=>sum+(Number(x.amount)||0),0)
+    -operatingTx.filter(x=>x.type==="cobro"&&x.cardRefund).reduce((sum,x)=>sum+(Number(x.amount)||0),0);
   const cardExpense=operatingTx
     .filter(isCardPurchase)
     .reduce((sum,x)=>sum+(Number(x.amount)||0),0);
