@@ -2067,3 +2067,9 @@ html:not([data-cloud-boot="ready"]) .app-shell{visibility:hidden}
   .account-card .row-actions button{width:25px;height:25px}
   .account-card-balance{font-size:15px}
 }
+
+/* En tarjetas, el mes acompaña los controles de país en la cabecera. */
+@media(max-width:700px){
+  body[data-page="tarjetas"] .top-actions{grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto auto}
+  body[data-page="tarjetas"] #globalPeriodSlot{grid-column:1/-1;grid-row:2;width:100%;display:flex;justify-content:flex-end;margin-left:0}
+}

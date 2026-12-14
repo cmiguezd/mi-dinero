@@ -372,6 +372,10 @@ function render(){
     console.error("Mi Dinero render:",error);
     content.innerHTML=`<section class="panel" role="alert"><h2>No se pudo mostrar esta sección</h2><p>La información sigue guardada. Puedes intentar sincronizar de nuevo.</p><details><summary>Detalle del error</summary><code>${escapeHtml(error?.message||String(error))}</code></details><div class="form-actions"><button type="button" class="button" id="renderRetrySync">Reintentar sincronización</button></div></section>`;
   }
+  if(currentPage==="tarjetas"){
+    const monthControl=content.querySelector("#ccPurchaseMonthControl");
+    $("#globalPeriodSlot").replaceChildren(...(monthControl?[monthControl]:[]));
+  }
   const retryRender=$("#renderRetrySync");if(retryRender)retryRender.onclick=()=>window.MiDineroCloud?.pull?.();
   displayLastSync();
   bindPage();
