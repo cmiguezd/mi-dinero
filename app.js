@@ -755,12 +755,14 @@ function loanDetailModal(){
   return `<div class="modal-backdrop hidden" id="loanDetailModal" role="dialog" aria-modal="true" aria-labelledby="loanDetailTitle"><div class="modal-card loan-detail-modal" id="loanDetailCard"></div></div>`;
 }
 function renderLoanDetail(group){
-  const operations=group.loans.flatMap(loan=>{
+  const operations=group.loans.slice().sort((a,b)=>
+    (Number(b.balance)||0)-(Number(a.balance)||0)||(b.date||"").localeCompare(a.date||"")
+  ).flatMap(loan=>{
     const opening={kind:"opening",date:loan.date,amount:Number(loan.amount)||0,balance:Number(loan.amount)||0,loan,note:loan.note||""};
     let running=Number(loan.amount)||0;
     const payments=loanPaymentHistory(loan).slice().sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")).map(payment=>{running=Math.max(0,running-Number(payment.amount||0));return {kind:"payment",date:payment.date,amount:Number(payment.amount)||0,balance:running,loan,payment}});
-    return [opening,...payments];
-  }).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(a.kind==="payment"?-1:1));
+    return [opening,...payments.reverse()];
+  });
   return `<div class="modal-head"><div><p class="eyebrow">${group.direction==="owed"?"DINERO QUE DEBEMOS":"DINERO QUE NOS DEBEN"}</p><h2 id="loanDetailTitle">${escapeHtml(group.person)}</h2></div><button type="button" class="icon-button" data-close-loan-detail aria-label="Cerrar"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
     <div class="loan-detail-totals"><div><span>Deuda original</span><strong>${money(group.amount)}</strong></div><div><span>Abonos</span><strong>${money(group.paid)}</strong></div><div class="remaining"><span>Saldo restante</span><strong>${money(group.balance)}</strong></div></div>
     <div class="loan-detail-list">${operations.map(renderLoanHistoryRow).join("")}</div>`;
