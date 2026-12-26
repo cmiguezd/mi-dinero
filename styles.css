@@ -2086,3 +2086,22 @@ html:not([data-cloud-boot="ready"]) .app-shell{visibility:hidden}
 .loan-history-row.payment .loan-history-kind{color:var(--green);background:color-mix(in srgb,var(--green) 10%,transparent)}
 .loan-history-values strong{font-variant-numeric:tabular-nums}
 @media(max-width:620px){.loan-history-row{grid-template-columns:14px minmax(0,1fr);gap:8px}.loan-history-side{grid-column:2}.loan-history-dot{align-self:start;margin-top:5px}.loan-history-values{flex-wrap:wrap}}
+
+.loan-table-filters{display:flex;align-items:end;gap:12px;margin:0 0 14px;flex-wrap:wrap}
+.loan-table-filters label{display:grid;gap:5px;color:var(--muted);font-size:12px;font-weight:600}
+.loan-table-filters label:first-child{flex:1;min-width:180px;max-width:340px}
+.loan-table-filters select{min-width:160px}
+.loan-table-scroll{overflow:auto;padding:0}
+.loan-detail-table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}
+.loan-detail-table th{color:var(--muted);font-size:11px;font-weight:600;white-space:nowrap;background:var(--panel2)}
+.loan-detail-table th,.loan-detail-table td{padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+.loan-detail-table tr:last-child td{border-bottom:0}
+.loan-detail-table td small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+.loan-detail-table .loan-table-number{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.loan-table-kind{display:inline-block;border-radius:6px;padding:3px 7px;color:#94b8ff;background:rgba(121,168,255,.1);font-size:11px;white-space:nowrap}
+.loan-table-payment .loan-table-kind{color:var(--green);background:color-mix(in srgb,var(--green) 10%,transparent)}
+.loan-table-payment td:nth-child(5){color:var(--green)}
+.loan-table-actions{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.loan-table-actions button:not(.button){border:1px solid transparent;background:transparent;color:var(--muted);border-radius:8px;width:30px;height:30px;cursor:pointer}
+.loan-table-actions button:hover{color:var(--text);border-color:var(--line)}
+.loan-table-empty{text-align:center;color:var(--muted);padding:24px!important}
