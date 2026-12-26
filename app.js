@@ -755,14 +755,12 @@ function loanDetailModal(){
   return `<div class="modal-backdrop hidden" id="loanDetailModal" role="dialog" aria-modal="true" aria-labelledby="loanDetailTitle"><div class="modal-card loan-detail-modal" id="loanDetailCard"></div></div>`;
 }
 function renderLoanDetail(group){
-  const operations=group.loans.slice().sort((a,b)=>
-    (Number(b.balance)||0)-(Number(a.balance)||0)||(b.date||"").localeCompare(a.date||"")
-  ).flatMap(loan=>{
+  const operations=group.loans.flatMap(loan=>{
     const opening={kind:"opening",date:loan.date,amount:Number(loan.amount)||0,balance:Number(loan.amount)||0,loan,note:loan.note||""};
     let running=Number(loan.amount)||0;
     const payments=loanPaymentHistory(loan).slice().sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")).map(payment=>{running=Math.max(0,running-Number(payment.amount||0));return {kind:"payment",date:payment.date,amount:Number(payment.amount)||0,balance:running,loan,payment}});
-    return [opening,...payments.reverse()];
-  });
+    return [opening,...payments];
+  }).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(a.kind==="payment"?-1:1));
   return `<div class="modal-head"><div><p class="eyebrow">${group.direction==="owed"?"DINERO QUE DEBEMOS":"DINERO QUE NOS DEBEN"}</p><h2 id="loanDetailTitle">${escapeHtml(group.person)}</h2></div><button type="button" class="icon-button" data-close-loan-detail aria-label="Cerrar"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
     <div class="loan-detail-totals"><div><span>Deuda original</span><strong>${money(group.amount)}</strong></div><div><span>Abonos</span><strong>${money(group.paid)}</strong></div><div class="remaining"><span>Saldo restante</span><strong>${money(group.balance)}</strong></div></div>
     <div class="loan-detail-list">${operations.map(renderLoanHistoryRow).join("")}</div>`;
@@ -798,16 +796,51 @@ function openLoanDetail(key,loanId=""){
   const close=()=>hideLoanDetail();
   $("[data-close-loan-detail]",modal).onclick=close;modal.onclick=e=>{if(e.target===modal)close()};modal.onkeydown=e=>{if(e.key==="Escape")close()};
 }
+let loanTableQuery="",loanTableMode="pending";
+function renderLoanTableRows(){
+  const query=loanTableQuery.trim().toLocaleLowerCase("es");
+  const loans=countryItems(state.loans).filter(x=>
+    (!query||String(x.person||"").toLocaleLowerCase("es").includes(query))&&
+    (loanTableMode==="all"||Number(x.balance)>0)
+  ).sort((a,b)=>(Number(b.balance)||0)-(Number(a.balance)||0)||(b.date||"").localeCompare(a.date||""));
+  if(!loans.length)return `<tr><td colspan="7" class="loan-table-empty">No hay préstamos para este filtro.</td></tr>`;
+  return loans.map(loan=>{
+    const id=escapeAttr(loan.id),name=escapeHtml(loan.person||"Sin nombre"),note=escapeHtml(loan.note||"Préstamo"),balance=Math.max(0,Number(loan.balance)||0);
+    const row=`<tr class="loan-table-opening"><td><strong>${name}</strong><small>${loan.direction==="owed"?"Debemos":"Nos deben"}</small></td><td>${note}</td><td>${loan.date?dateLabel(loan.date):"Sin fecha"}</td><td><span class="loan-table-kind">Préstamo</span></td><td class="loan-table-number">${money(loan.amount,loan.country)}</td><td class="loan-table-number"><strong>${money(balance,loan.country)}</strong></td><td><div class="loan-table-actions">${balance>0?`<button type="button" class="button ghost" data-pay="${id}">Abonar</button>`:""}<button type="button" data-loan-row-history="${id}" title="Ver historial" aria-label="Ver historial de ${name}"><i class="bi bi-clock-history" aria-hidden="true"></i></button><button type="button" data-edit="loan" data-id="${id}" aria-label="Editar préstamo"><i class="bi bi-pencil-square" aria-hidden="true"></i></button><button type="button" data-delete="loan" data-id="${id}" aria-label="Eliminar préstamo"><i class="bi bi-trash3" aria-hidden="true"></i></button></div></td></tr>`;
+    if(loanTableMode!=="all")return row;
+    const payments=loanPaymentHistory(loan).map(p=>`<tr class="loan-table-payment"><td>${name}</td><td>${note}</td><td>${p.date?dateLabel(p.date):"Sin fecha"}</td><td><span class="loan-table-kind">Abono</span></td><td class="loan-table-number">−${money(p.amount,loan.country)}</td><td class="loan-table-number">—</td><td></td></tr>`).join("");
+    return row+payments;
+  }).join("");
+}
+function bindLoanTableRows(){
+  const table=$("[data-loan-table-body]");if(!table)return;
+  $$("[data-pay]",table).forEach(b=>b.onclick=()=>payLoan(b.dataset.pay));
+  $$("[data-edit]",table).forEach(b=>b.onclick=()=>openForm(b.dataset.edit,b.dataset.id));
+  $$("[data-delete]",table).forEach(b=>b.onclick=()=>askDelete(b.dataset.delete,b.dataset.id));
+  $$("[data-loan-row-history]",table).forEach(b=>b.onclick=()=>{
+    const loan=countryItems(state.loans).find(x=>String(x.id)===b.dataset.loanRowHistory);
+    if(loan)openLoanDetail(`${loan.direction}::${String(loan.person||"Sin nombre").trim().toLocaleLowerCase("es")}`,loan.id);
+  });
+}
+function bindLoanTableFilters(){
+  const search=$("[data-loan-table-search]"),mode=$("[data-loan-table-mode]"),body=$("[data-loan-table-body]");
+  if(!search||!mode||!body)return;
+  const refresh=()=>{body.innerHTML=renderLoanTableRows();bindLoanTableRows()};
+  search.oninput=()=>{loanTableQuery=search.value;refresh()};
+  mode.onchange=()=>{loanTableMode=mode.value;refresh()};
+  bindLoanTableRows();
+}
 function renderLoans(){
   const allItems=countryItems(state.loans),items=hideSettledLoans?allItems.filter(x=>Number(x.balance)>0):allItems,groups=loanEntityGroups(items);
   const totalWeOwe=allItems.filter(x=>x.direction==="owed").reduce((sum,x)=>sum+Math.max(0,Number(x.balance)||0),0);
   const totalOwedToUs=allItems.filter(x=>x.direction!=="owed").reduce((sum,x)=>sum+Math.max(0,Number(x.balance)||0),0);
   const loanOverviewTotals=`<div class="loan-overview-totals" aria-label="Totales pendientes"><div><span>Debemos</span><strong>${money(totalWeOwe)}</strong></div><div><span>Nos deben</span><strong>${money(totalOwedToUs)}</strong></div></div>`;
-  const actions=`<div class="page-head-actions loan-page-actions"><label class="loan-settled-filter" title="Oculta las deudas cuyo saldo pendiente es cero"><input type="checkbox" data-hide-settled-loans ${hideSettledLoans?"checked":""}><span class="loan-filter-check" aria-hidden="true"><i class="bi bi-check-lg"></i></span><span>Ocultar saldados</span></label><button class="button" data-add="loan"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nuevo préstamo</button></div>`;
+  const actions=`<div class="page-head-actions loan-page-actions"><button class="button" data-add="loan"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nuevo préstamo</button></div>`;
   return `${pageHead("Préstamos",`Dinero que debemos y dinero que nos deben.`,actions)}
   <section class="loan-summary-section loan-summary-overview"><div class="loan-section-head"><div><span class="loan-section-kicker">VISTA GENERAL</span><h3>Resumen consolidado por persona o entidad</h3><p class="muted">Agrupa todas las deudas de una misma persona. Selecciona una tarjeta para ver su historial conjunto.</p></div>${loanOverviewTotals}</div>${groups.length?`<div class="loan-summary-grid">${groups.map(group=>`<button type="button" class="panel loan-summary-card ${group.direction==="owed"?"loan-tone-owed":"loan-tone-receivable"}" data-loan-summary="${escapeAttr(group.key)}"><div class="loan-summary-top"><div><small>${group.direction==="owed"?"DEBEMOS":"NOS DEBEN"}</small><h3>${escapeHtml(group.person)}</h3></div><span aria-hidden="true"><i class="bi bi-chevron-right"></i></span></div><strong class="loan-summary-balance">${money(group.balance)}</strong><span class="loan-summary-label">Saldo pendiente consolidado</span><div class="loan-summary-meta"><span>Original <b>${money(group.amount)}</b></span><span>Abonado <b>${money(group.paid)}</b></span></div><small>${group.loans.length} ${group.loans.length===1?"operación":"operaciones"} agrupadas</small></button>`).join("")}</div>`:`<div class="loan-overview-empty"><span>Sin deudas registradas</span><small>Los totales aparecerán aquí cuando agregues un préstamo.</small></div>`}</section>
-  <section class="loan-individual-section"><div class="loan-section-head loan-individual-head"><div><span class="loan-section-kicker">DETALLE</span><h3>Préstamos individuales</h3><p class="muted">Cada tarjeta representa una deuda particular. Haz clic para consultar su operación y sus abonos.</p></div></div>
-  <div class="loan-grid">${items.length?items.map(x=>{const key=`${x.direction}::${String(x.person||"Sin nombre").trim().toLocaleLowerCase("es")}`;return `<article class="panel budget-card loan-item-card ${x.direction==="owed"?"loan-tone-owed":"loan-tone-receivable"}" role="button" tabindex="0" data-loan-detail="${x.id}" data-loan-key="${escapeAttr(key)}" aria-label="Ver historial de ${escapeAttr(x.person)}"><div class="budget-top"><div><small class="muted">${x.direction==="owed"?"DINERO QUE DEBEMOS":"DINERO QUE NOS DEBEN"}</small><h3>${escapeHtml(x.person)}</h3>${x.note?`<p class="loan-description">${escapeHtml(x.note)}</p>`:""}</div><div class="row-actions"><button data-edit="loan" data-id="${x.id}" aria-label="Editar préstamo"><i class="bi bi-pencil-square" aria-hidden="true"></i></button><button data-delete="loan" data-id="${x.id}" aria-label="Eliminar préstamo"><i class="bi bi-trash3" aria-hidden="true"></i></button></div></div><div class="metric-value">${money(x.balance)}</div><small class="muted">De ${money(x.amount)} · ${dateLabel(x.date)}</small><div class="loan-card-footer"><span class="loan-history-link">Ver historial <b aria-hidden="true"><i class="bi bi-chevron-right"></i></b></span><button class="button ghost" data-pay="${x.id}">Registrar abono</button></div></article>`}).join(""):empty(hideSettledLoans&&allItems.length?"No hay préstamos pendientes":"Sin préstamos registrados",hideSettledLoans&&allItems.length?"Desactiva “Ocultar saldados” para consultar el historial completo.":"Registra una obligación o cuenta por cobrar.")}</div></section>${loanDetailModal()}`;
+  <section class="loan-individual-section"><div class="loan-section-head loan-individual-head"><div><span class="loan-section-kicker">DETALLE</span><h3>Préstamos individuales</h3></div></div>
+  <div class="loan-table-filters"><label>Buscar persona<input class="input" type="search" data-loan-table-search placeholder="Nombre o entidad" value="${escapeAttr(loanTableQuery)}"></label><label>Mostrar<select class="select" data-loan-table-mode><option value="pending" ${loanTableMode==="pending"?"selected":""}>Solo pendientes</option><option value="all" ${loanTableMode==="all"?"selected":""}>Todo</option></select></label></div>
+  <div class="panel loan-table-scroll"><table class="loan-detail-table"><thead><tr><th>Persona</th><th>Descripción</th><th>Fecha</th><th>Tipo</th><th>Valor</th><th>Saldo pendiente</th><th>Acciones</th></tr></thead><tbody data-loan-table-body>${renderLoanTableRows()}</tbody></table></div></section>${loanDetailModal()}`;
 }
 function renderRecurrings(){
   const items=countryItems(state.recurrings);
@@ -879,6 +912,7 @@ function bindPage(){
   $$("[data-go]").forEach(b=>b.onclick=()=>{currentPage=b.dataset.go;render()});
   $$("[data-pay]").forEach(b=>b.onclick=()=>payLoan(b.dataset.pay));
   bindLoanPaymentActions();
+  bindLoanTableFilters();
   const settledFilter=$("[data-hide-settled-loans]");if(settledFilter)settledFilter.onchange=()=>{hideSettledLoans=settledFilter.checked;localStorage.setItem(LOAN_SETTLED_FILTER_KEY,String(hideSettledLoans));render()};
   document.querySelectorAll("[data-loan-summary]").forEach(b=>b.onclick=()=>openLoanDetail(b.dataset.loanSummary));
   document.querySelectorAll("[data-loan-detail]").forEach(card=>{
