@@ -2073,3 +2073,16 @@ html:not([data-cloud-boot="ready"]) .app-shell{visibility:hidden}
   body[data-page="tarjetas"] .top-actions{grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto auto}
   body[data-page="tarjetas"] #globalPeriodSlot{grid-column:1/-1;grid-row:2;width:100%;display:flex;justify-content:flex-end;margin-left:0}
 }
+
+/* Historial consolidado de préstamos */
+.loan-history-row{align-items:center;gap:12px;padding:13px 0}
+.loan-history-dot{margin-top:0;background:#79a8ff;box-shadow:0 0 0 4px rgba(121,168,255,.14)}
+.loan-history-row.payment .loan-history-dot{background:var(--green);box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 16%,transparent)}
+.loan-history-copy{min-width:0}
+.loan-history-copy>strong{display:block;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.loan-history-copy>div{margin-top:4px;align-items:center;gap:7px}
+.loan-history-copy time{font-size:12px}
+.loan-history-kind{font-size:10px;font-weight:600;color:#94b8ff;background:rgba(121,168,255,.1);border-radius:5px;padding:2px 6px}
+.loan-history-row.payment .loan-history-kind{color:var(--green);background:color-mix(in srgb,var(--green) 10%,transparent)}
+.loan-history-values strong{font-variant-numeric:tabular-nums}
+@media(max-width:620px){.loan-history-row{grid-template-columns:14px minmax(0,1fr);gap:8px}.loan-history-side{grid-column:2}.loan-history-dot{align-self:start;margin-top:5px}.loan-history-values{flex-wrap:wrap}}
