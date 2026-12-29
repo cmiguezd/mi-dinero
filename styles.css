@@ -2105,3 +2105,53 @@ html:not([data-cloud-boot="ready"]) .app-shell{visibility:hidden}
 .loan-table-actions button:not(.button){border:1px solid transparent;background:transparent;color:var(--muted);border-radius:8px;width:30px;height:30px;cursor:pointer}
 .loan-table-actions button:hover{color:var(--text);border-color:var(--line)}
 .loan-table-empty{text-align:center;color:var(--muted);padding:24px!important}
+
+/* La distribución depende del ancho disponible, incluida la barra lateral. */
+.loan-individual-section{container-type:inline-size}
+@container (max-width:950px){
+  .loan-table-filters{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:10px}
+  .loan-table-filters label:first-child{min-width:0;max-width:none}
+  .loan-table-filters .input,.loan-table-filters .select{width:100%;min-width:0}
+  .loan-table-scroll{overflow:visible;background:transparent;border:0;box-shadow:none}
+  .loan-detail-table,.loan-detail-table tbody{display:block;width:100%}
+  .loan-detail-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .loan-detail-table tbody{display:grid;gap:10px}
+  .loan-detail-table tbody tr{
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:"person balance type" "description description date" "value actions actions";
+    gap:10px 14px;padding:14px;border:1px solid var(--line);
+    border-radius:15px;background:var(--panel);min-width:0;
+  }
+  .loan-detail-table tbody td{
+    display:block;min-width:0;padding:0;border:0;overflow-wrap:anywhere;
+    text-align:left;white-space:normal;
+  }
+  .loan-detail-table td[data-label]::before{
+    content:attr(data-label);display:block;margin-bottom:4px;
+    color:var(--muted);font-size:11px;font-weight:600;
+  }
+  .loan-detail-table td[data-label="Persona"]{grid-area:person}
+  .loan-detail-table td[data-label="Saldo pendiente"]{grid-area:balance}
+  .loan-detail-table td[data-label="Saldo pendiente"] strong{font-size:16px}
+  .loan-detail-table td[data-label="Descripción"]{grid-area:description}
+  .loan-detail-table td[data-label="Fecha"]{grid-area:date}
+  .loan-detail-table td[data-label="Tipo"]{grid-area:type}
+  .loan-detail-table td[data-label="Valor"]{grid-area:value}
+  .loan-detail-table td[data-label="Acciones"]{grid-area:actions;align-self:end}
+  .loan-detail-table td[data-label="Acciones"]::before{display:none}
+  .loan-table-actions{justify-content:flex-end;flex-wrap:wrap;gap:6px}
+  .loan-table-actions button:not(.button){width:36px;height:36px}
+  .loan-table-payment td[data-label="Acciones"]:empty{display:none}
+  .loan-detail-table td.loan-table-empty{grid-column:1/-1;text-align:center}
+}
+@container (max-width:560px){
+  .loan-table-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px}
+  .loan-table-filters label:first-child{grid-column:1/-1}
+  .loan-detail-table tbody tr{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:"person balance" "description description" "date type" "value value" "actions actions";
+    gap:10px 12px;padding:13px;
+  }
+  .loan-detail-table td[data-label="Saldo pendiente"]{text-align:right}
+  .loan-table-actions{border-top:1px solid var(--line);padding-top:8px}
+}

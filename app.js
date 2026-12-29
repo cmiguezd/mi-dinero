@@ -796,19 +796,20 @@ function openLoanDetail(key,loanId=""){
   const close=()=>hideLoanDetail();
   $("[data-close-loan-detail]",modal).onclick=close;modal.onclick=e=>{if(e.target===modal)close()};modal.onkeydown=e=>{if(e.key==="Escape")close()};
 }
-let loanTableQuery="",loanTableMode="pending";
+let loanTableQuery="",loanTableMode="pending",loanTableDirection="all";
 function renderLoanTableRows(){
   const query=loanTableQuery.trim().toLocaleLowerCase("es");
   const loans=countryItems(state.loans).filter(x=>
     (!query||String(x.person||"").toLocaleLowerCase("es").includes(query))&&
-    (loanTableMode==="all"||Number(x.balance)>0)
+    (loanTableMode==="all"||Number(x.balance)>0)&&
+    (loanTableDirection==="all"||x.direction===loanTableDirection)
   ).sort((a,b)=>(Number(b.balance)||0)-(Number(a.balance)||0)||(b.date||"").localeCompare(a.date||""));
   if(!loans.length)return `<tr><td colspan="7" class="loan-table-empty">No hay préstamos para este filtro.</td></tr>`;
   return loans.map(loan=>{
     const id=escapeAttr(loan.id),name=escapeHtml(loan.person||"Sin nombre"),note=escapeHtml(loan.note||"Préstamo"),balance=Math.max(0,Number(loan.balance)||0);
-    const row=`<tr class="loan-table-opening"><td><strong>${name}</strong><small>${loan.direction==="owed"?"Debemos":"Nos deben"}</small></td><td>${note}</td><td>${loan.date?dateLabel(loan.date):"Sin fecha"}</td><td><span class="loan-table-kind">Préstamo</span></td><td class="loan-table-number">${money(loan.amount,loan.country)}</td><td class="loan-table-number"><strong>${money(balance,loan.country)}</strong></td><td><div class="loan-table-actions">${balance>0?`<button type="button" class="button ghost" data-pay="${id}">Abonar</button>`:""}<button type="button" data-loan-row-history="${id}" title="Ver historial" aria-label="Ver historial de ${name}"><i class="bi bi-clock-history" aria-hidden="true"></i></button><button type="button" data-edit="loan" data-id="${id}" aria-label="Editar préstamo"><i class="bi bi-pencil-square" aria-hidden="true"></i></button><button type="button" data-delete="loan" data-id="${id}" aria-label="Eliminar préstamo"><i class="bi bi-trash3" aria-hidden="true"></i></button></div></td></tr>`;
+    const row=`<tr class="loan-table-opening"><td data-label="Persona"><strong>${name}</strong><small>${loan.direction==="owed"?"Debemos":"Nos deben"}</small></td><td data-label="Descripción">${note}</td><td data-label="Fecha">${loan.date?dateLabel(loan.date):"Sin fecha"}</td><td data-label="Tipo"><span class="loan-table-kind">Préstamo</span></td><td class="loan-table-number" data-label="Valor">${money(loan.amount,loan.country)}</td><td class="loan-table-number" data-label="Saldo pendiente"><strong>${money(balance,loan.country)}</strong></td><td data-label="Acciones"><div class="loan-table-actions">${balance>0?`<button type="button" class="button ghost" data-pay="${id}">Abonar</button>`:""}<button type="button" data-loan-row-history="${id}" title="Ver historial" aria-label="Ver historial de ${name}"><i class="bi bi-clock-history" aria-hidden="true"></i></button><button type="button" data-edit="loan" data-id="${id}" aria-label="Editar préstamo"><i class="bi bi-pencil-square" aria-hidden="true"></i></button><button type="button" data-delete="loan" data-id="${id}" aria-label="Eliminar préstamo"><i class="bi bi-trash3" aria-hidden="true"></i></button></div></td></tr>`;
     if(loanTableMode!=="all")return row;
-    const payments=loanPaymentHistory(loan).map(p=>`<tr class="loan-table-payment"><td>${name}</td><td>${note}</td><td>${p.date?dateLabel(p.date):"Sin fecha"}</td><td><span class="loan-table-kind">Abono</span></td><td class="loan-table-number">−${money(p.amount,loan.country)}</td><td class="loan-table-number">—</td><td></td></tr>`).join("");
+    const payments=loanPaymentHistory(loan).map(p=>`<tr class="loan-table-payment"><td data-label="Persona">${name}</td><td data-label="Descripción">${note}</td><td data-label="Fecha">${p.date?dateLabel(p.date):"Sin fecha"}</td><td data-label="Tipo"><span class="loan-table-kind">Abono</span></td><td class="loan-table-number" data-label="Valor">−${money(p.amount,loan.country)}</td><td class="loan-table-number" data-label="Saldo pendiente">—</td><td data-label="Acciones"></td></tr>`).join("");
     return row+payments;
   }).join("");
 }
@@ -823,11 +824,12 @@ function bindLoanTableRows(){
   });
 }
 function bindLoanTableFilters(){
-  const search=$("[data-loan-table-search]"),mode=$("[data-loan-table-mode]"),body=$("[data-loan-table-body]");
-  if(!search||!mode||!body)return;
+  const search=$("[data-loan-table-search]"),mode=$("[data-loan-table-mode]"),direction=$("[data-loan-table-direction]"),body=$("[data-loan-table-body]");
+  if(!search||!mode||!direction||!body)return;
   const refresh=()=>{body.innerHTML=renderLoanTableRows();bindLoanTableRows()};
   search.oninput=()=>{loanTableQuery=search.value;refresh()};
   mode.onchange=()=>{loanTableMode=mode.value;refresh()};
+  direction.onchange=()=>{loanTableDirection=direction.value;refresh()};
   bindLoanTableRows();
 }
 function renderLoans(){
@@ -839,7 +841,7 @@ function renderLoans(){
   return `${pageHead("Préstamos",`Dinero que debemos y dinero que nos deben.`,actions)}
   <section class="loan-summary-section loan-summary-overview"><div class="loan-section-head"><div><span class="loan-section-kicker">VISTA GENERAL</span><h3>Resumen consolidado por persona o entidad</h3><p class="muted">Agrupa todas las deudas de una misma persona. Selecciona una tarjeta para ver su historial conjunto.</p></div>${loanOverviewTotals}</div>${groups.length?`<div class="loan-summary-grid">${groups.map(group=>`<button type="button" class="panel loan-summary-card ${group.direction==="owed"?"loan-tone-owed":"loan-tone-receivable"}" data-loan-summary="${escapeAttr(group.key)}"><div class="loan-summary-top"><div><small>${group.direction==="owed"?"DEBEMOS":"NOS DEBEN"}</small><h3>${escapeHtml(group.person)}</h3></div><span aria-hidden="true"><i class="bi bi-chevron-right"></i></span></div><strong class="loan-summary-balance">${money(group.balance)}</strong><span class="loan-summary-label">Saldo pendiente consolidado</span><div class="loan-summary-meta"><span>Original <b>${money(group.amount)}</b></span><span>Abonado <b>${money(group.paid)}</b></span></div><small>${group.loans.length} ${group.loans.length===1?"operación":"operaciones"} agrupadas</small></button>`).join("")}</div>`:`<div class="loan-overview-empty"><span>Sin deudas registradas</span><small>Los totales aparecerán aquí cuando agregues un préstamo.</small></div>`}</section>
   <section class="loan-individual-section"><div class="loan-section-head loan-individual-head"><div><span class="loan-section-kicker">DETALLE</span><h3>Préstamos individuales</h3></div></div>
-  <div class="loan-table-filters"><label>Buscar persona<input class="input" type="search" data-loan-table-search placeholder="Nombre o entidad" value="${escapeAttr(loanTableQuery)}"></label><label>Mostrar<select class="select" data-loan-table-mode><option value="pending" ${loanTableMode==="pending"?"selected":""}>Solo pendientes</option><option value="all" ${loanTableMode==="all"?"selected":""}>Todo</option></select></label></div>
+  <div class="loan-table-filters"><label>Buscar persona<input class="input" type="search" data-loan-table-search placeholder="Nombre o entidad" value="${escapeAttr(loanTableQuery)}"></label><label>Dirección<select class="select" data-loan-table-direction><option value="all" ${loanTableDirection==="all"?"selected":""}>Todas</option><option value="owed" ${loanTableDirection==="owed"?"selected":""}>Debemos</option><option value="receivable" ${loanTableDirection==="receivable"?"selected":""}>Nos deben</option></select></label><label>Mostrar<select class="select" data-loan-table-mode><option value="pending" ${loanTableMode==="pending"?"selected":""}>Solo pendientes</option><option value="all" ${loanTableMode==="all"?"selected":""}>Todo</option></select></label></div>
   <div class="panel loan-table-scroll"><table class="loan-detail-table"><thead><tr><th>Persona</th><th>Descripción</th><th>Fecha</th><th>Tipo</th><th>Valor</th><th>Saldo pendiente</th><th>Acciones</th></tr></thead><tbody data-loan-table-body>${renderLoanTableRows()}</tbody></table></div></section>${loanDetailModal()}`;
 }
 function renderRecurrings(){
