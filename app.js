@@ -1205,8 +1205,13 @@ $("#recordForm").onsubmit=async e=>{
       data.paymentMethod="cash";data.cashEffect=-Math.abs(Number(data.amount)||0);data.affectsCash=true;
     }else if(data.type==="gasto"&&method.startsWith("card:")&&form.dataset.country==="CO"){
       const cardId=method.slice(5);if(!ccCard(cardId)){toast("Elige una tarjeta válida");return}
+      if(data.remainingAmount!==""&&data.remainingAmount!==undefined){
+        const remaining=Number(data.remainingAmount);
+        if(!Number.isFinite(remaining)||remaining<0||remaining>Number(data.amount)){toast("El saldo pendiente debe estar entre cero y el valor de la compra");return}
+        data.remainingAmount=remaining;
+      }else delete data.remainingAmount;
       data.paymentMethod="card";data.cardId=cardId;data.cashEffect=undefined;data.affectsCash=false;
-    }else{data.paymentMethod="cash";data.cardId=undefined;data.cashEffect=data.type==="ajuste"?data.cashEffect:undefined;data.affectsCash=true;if(data.type!=="cobro")data.cardRefund=false}
+    }else{delete data.remainingAmount;data.paymentMethod="cash";data.cardId=undefined;data.cashEffect=data.type==="ajuste"?data.cashEffect:undefined;data.affectsCash=true;if(data.type!=="cobro")data.cardRefund=false}
   }
   if(kind==="recurring"){
     data.merchant=String(data.merchant||"").trim().replace(/\s+/g," ");

@@ -491,6 +491,7 @@ function transactionFormHtml(item) {
     <div class="field full"><span class="tx-label" data-cat-hint>Categoría · las 5 que más usas en ${m.name}</span><div class="tx-cats" data-tx-cats>${txCategoryChips(type, selectedCat, false)}</div>
       <div class="tx-newcat hidden" data-newcat><input class="input" data-newcat-input maxlength="60" placeholder="Crear categoría nueva" autocomplete="off"><button type="button" class="button ghost" data-newcat-add>Crear</button></div></div>
   ${country==="CO"?`<div class="field full" data-tx-payment><label for="txPaymentMethod">Medio de pago</label><select class="select" id="txPaymentMethod" name="paymentMethod"><option value="cash" ${item?.paymentMethod!=="card"?"selected":""}>Efectivo o cuenta bancaria</option>${CREDIT_CARDS.map(card=>`<option value="card:${card.id}" ${item?.paymentMethod==="card"&&item?.cardId===card.id?"selected":""}>Tarjeta de crédito · ${escapeHtml(card.name)}</option>`).join("")}</select><small class="tx-help" data-payment-help>${type==="pagoTarjeta"?"El abono sale del efectivo y reduce la deuda de la tarjeta.":"Las compras con tarjeta se registran como gasto, pero no reducen el saldo de efectivo."}</small></div><div class="field full ${type==="pagoTarjeta"?"":"hidden"}" data-tx-card><label for="txCardId">Tarjeta abonada</label><select class="select" id="txCardId" name="cardId">${CREDIT_CARDS.map(card=>`<option value="${card.id}" ${item?.cardId===card.id?"selected":""}>${escapeHtml(card.name)}</option>`).join("")}</select></div>`:""}
+    ${country==="CO"?`<div class="field full ${type==="gasto"&&item?.paymentMethod==="card"?"":"hidden"}" data-tx-card-balance><label for="txCardBalance">Saldo pendiente de la compra (COP)</label><input class="input" id="txCardBalance" name="remainingAmount" type="number" min="0" step="1" value="${escapeAttr(item?.remainingAmount??"")}" placeholder="Sin informar"><small class="tx-help">Indica cuánto queda por pagar de esta compra.</small></div>`:""}
     <div class="field full"><label for="txDate">Fecha</label><div class="tx-dates"><button type="button" class="tx-pill" data-date-pick="0">Hoy</button><button type="button" class="tx-pill" data-date-pick="-1">Ayer</button><input class="input" id="txDate" name="date" type="date" value="${escapeAttr(item?.date || today())}" required></div><small class="tx-help">Si fue otro día, elige la fecha: esa es la que cuenta para el cierre del mes.</small></div>
   </div>`;
 }
@@ -500,6 +501,9 @@ function bindTransactionForm(form) {
   const cats = form.querySelector("[data-tx-cats]"), hint = form.querySelector("[data-cat-hint]");
   const newBox = form.querySelector("[data-newcat]");
   const currentType = () => form.querySelector('[name="type"]:checked')?.value || "gasto";
+  const updateCardBalance=()=>{const box=form.querySelector("[data-tx-card-balance]"),method=form.querySelector("#txPaymentMethod");if(box)box.classList.toggle("hidden",currentType()!=="gasto"||!method?.value.startsWith("card:"))};
+  form.addEventListener("change",e=>{if(e.target.name==="type"||e.target.id==="txPaymentMethod")updateCardBalance()});
+  updateCardBalance();
   const currentCat = () => form.querySelector('[name="category"]:checked')?.value || "";
   const redraw = (keep = currentCat()) => {
     cats.innerHTML = txCategoryChips(currentType(), keep, showAll);
